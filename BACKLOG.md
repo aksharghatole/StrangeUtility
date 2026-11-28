@@ -127,3 +127,5 @@ Clipboard sharing implemented; verify permission denial, browser CI and physical
 
 ## 2026-11-28 — Product focus
 Three flagship products: Paperwork, Blind, DeviceBridge. Park independent utilities including DataForge and TableDelta. Keep their code and existing deployments available as migration references. See docs/product-focus.md; prior standalone expansion priorities are superseded.
+
+- Paperwork Word conversion: explicit upload form to existing service and local PDF append implemented; browser regression pending. Existing public service is not changed. Direct cross-origin response, live conversion verification, and security/hosting cutover remain separate gates.

@@ -16,3 +16,6 @@ One bounded functional change at a time. Check relevant CI, add regressions, mer
 
 ## First integration implementation
 Paperwork embeds the existing PocketScan module in a scanner dialog and explicitly accepts a size-bounded image PDF from that same-origin frame. Existing PDF pages are appended rather than replaced. The standalone scanner URL remains available for migration; OCR text is not yet embedded as a searchable PDF layer. Browser CI and actual mobile testing must verify the new flow before claiming production readiness.
+
+## Word-to-PDF integration step
+Paperwork includes a consent-based conversion form targeting the existing LibreOffice service, and a local append picker for the converted PDF. This is a two-step handoff because the current backend does not expose cross-origin PDF responses. Do not silently upload or retry. A single-step response handoff requires a separately verified service configuration and cutover approval.
