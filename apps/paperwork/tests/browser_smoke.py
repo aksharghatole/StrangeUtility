@@ -166,6 +166,35 @@ def main():
             assert "Third page" in converted_result.pages[4].extract_text()
             page.locator("#undo").click()
             expect(page.locator("#count")).to_have_text("4")
+            # Tiled PDF uses real PDF page dimensions and a shared clipped image.
+            page.locator("#poster").click()
+            expect(page.locator("#posterDownload")).to_be_disabled()
+            page.locator("#posterFile").set_input_files(str(scan_photo))
+            page.locator("#posterLock").uncheck()
+            page.locator("#posterWidth").fill("400")
+            page.locator("#posterHeight").fill("300")
+            expect(page.locator("#posterGrid .poster-tile")).to_have_count(6)
+            page.locator("#posterOverlap").fill("190")
+            expect(page.locator("#posterDownload")).to_be_disabled()
+            page.locator("#posterOverlap").fill("10")
+            with page.expect_download(timeout=60000) as poster_download:
+                page.locator("#posterDownload").click()
+            poster_path = folder / "poster.pdf"
+            poster_download.value.save_as(str(poster_path))
+            poster_pdf = PdfReader(str(poster_path))
+            assert len(poster_pdf.pages) == 6
+            for index, sheet in enumerate(poster_pdf.pages):
+                assert abs(float(sheet.mediabox.width) - 210*72/25.4) < .01
+                assert abs(float(sheet.mediabox.height) - 297*72/25.4) < .01
+                assert len(sheet.images) == 1
+                assert "50 mm" in sheet.extract_text()
+                assert f"Sheet {index//3+1} / {index%3+1}" in sheet.extract_text()
+                assert b"W" in sheet.get_contents().get_data()
+            page.locator("#posterAppend").click()
+            expect(page.locator("#posterDialog")).to_be_hidden(timeout=60000)
+            wait_render(page, "5 / 10")
+            page.locator("#undo").click()
+            expect(page.locator("#count")).to_have_text("4")
             assert not any(method not in ('GET', 'HEAD') or not address.startswith(url.split('/apps/')[0] + '/') for method, address in outgoing), outgoing
             page.wait_for_function('navigator.serviceWorker.controller !== null', timeout=60000)
             desktop.set_offline(True)
@@ -178,6 +207,15 @@ def main():
             offline_file = folder / 'offline.pdf'
             offline_download.value.save_as(str(offline_file))
             assert len(PdfReader(str(offline_file)).pages) == 2
+            page.locator("#poster").click()
+            page.locator("#posterFile").set_input_files(str(scan_photo))
+            expect(page.locator("#posterDownload")).to_be_enabled()
+            with page.expect_download(timeout=60000) as offline_poster:
+                page.locator("#posterDownload").click()
+            offline_poster_path = folder / "offline-poster.pdf"
+            offline_poster.value.save_as(str(offline_poster_path))
+            assert len(PdfReader(str(offline_poster_path)).pages) > 0
+            page.locator("#posterClose").click()
             desktop.set_offline(False)
             desktop.close()
             mobile = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)

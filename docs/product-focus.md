@@ -19,3 +19,6 @@ Paperwork embeds the existing PocketScan module in a scanner dialog and explicit
 
 ## Word-to-PDF integration step
 Paperwork includes a consent-based conversion form targeting the existing LibreOffice service, and a local append picker for the converted PDF. This is a two-step handoff because the current backend does not expose cross-origin PDF responses. Do not silently upload or retry. A single-step response handoff requires a separately verified service configuration and cutover approval.
+
+## PrintScale integration step
+Paperwork reuses the parked layout geometry to create physically sized overlapping image PDF sheets using the existing local PDF engine. Direct download and undoable append are available; no browser print-dialog dependency for PDF creation. Real printer calibration remains unverified.
