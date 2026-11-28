@@ -7,6 +7,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright, expect
 from pypdf import PdfReader
+from PIL import Image
 from reportlab.pdfgen import canvas
 
 
@@ -106,6 +107,31 @@ def main():
             single = folder / "single.pdf"
             extracted.value.save_as(str(single))
             assert len(PdfReader(str(single)).pages) == 1
+            scan_photo = folder / "scan.png"
+            Image.new("RGB", (240, 320), (245, 240, 230)).save(scan_photo)
+            page.locator("#scan").click()
+            frame = page.frame_locator("#scanFrame")
+            expect(frame.locator("#sendPaperwork")).to_be_hidden()
+            frame.locator("#files").set_input_files(str(scan_photo))
+            expect(frame.locator("#pages .page")).to_have_count(1)
+            expect(frame.locator("#sendPaperwork")).to_be_visible()
+            frame.locator("#mode").select_option("gray")
+            frame.locator("#apply").click()
+            frame.locator("#sendPaperwork").click()
+            expect(page.locator("#scanDialog")).to_be_hidden(timeout=90000)
+            wait_render(page, "4 / 4")
+            with page.expect_download(timeout=60000) as scan_download:
+                page.locator("#export").click()
+            scan_export = folder / "scan-merged.pdf"
+            scan_download.value.save_as(str(scan_export))
+            scan_result = PdfReader(str(scan_export))
+            assert len(scan_result.pages) == 4
+            assert "Third page" in scan_result.pages[2].extract_text()
+            assert len(scan_result.pages[3].images) >= 1
+            page.locator("#undo").click()
+            expect(page.locator("#count")).to_have_text("3")
+            page.locator("#redo").click()
+            expect(page.locator("#count")).to_have_text("4")
             assert not any(method not in ('GET', 'HEAD') or not address.startswith(url.split('/apps/')[0] + '/') for method, address in outgoing), outgoing
             page.wait_for_function('navigator.serviceWorker.controller !== null', timeout=60000)
             desktop.set_offline(True)

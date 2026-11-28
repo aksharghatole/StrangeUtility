@@ -1,7 +1,10 @@
 import {cropRect,fitPage,filterPixels,MAX_PAGES,MAX_EDGE,MAX_FILE} from './core.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node};
 let pages=[],current=0,busy=false;
-const selected=()=>pages[current],edges=['left','top','right','bottom'],controls=['camera','files','clear','rotate','reset','apply','ocr','copy','text','pdf','jpeg','txt','size','mode','threshold',...edges];
+const embedded=window.parent!==window&&new URLSearchParams(location.search).get('embedded')==='paperwork'&&(()=>{try{const parentURL=new URL(document.referrer);return parentURL.origin===location.origin&&[new URL('../paperwork/',location.href).pathname,new URL('../paperwork/index.html',location.href).pathname].includes(parentURL.pathname)}catch{return false}})();
+if(embedded){$('sendPaperwork').hidden=false;document.title='Paperwork — Scan pages';document.querySelector('header').hidden=true;document.querySelector('h1').textContent='Scan pages';}
+
+const selected=()=>pages[current],edges=['left','top','right','bottom'],controls=['camera','files','clear','rotate','reset','apply','ocr','copy','text','pdf','sendPaperwork','jpeg','txt','size','mode','threshold',...edges];
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
 function update(){for(const id of controls)$(id).disabled=busy;$('threshold').disabled=busy||$('mode').value!=='ink';for(const b of $('pages').querySelectorAll('button'))b.disabled=busy||b.dataset.boundary==='true';const p=selected();for(const id of ['editor','recognition','exports'])$(id).hidden=!p;$('clear').disabled=busy||!p;$('copy').disabled=busy||!p?.text;$('txt').disabled=busy||!pages.some(p=>p.text.trim())}
 function setBusy(value){busy=value;update()}
@@ -35,6 +38,22 @@ const blobOf=(canvas,type='image/jpeg',quality=.88)=>new Promise((resolve,reject
 function download(blob,name){const url=URL.createObjectURL(blob),a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 $('jpeg').onclick=async()=>{if(busy||!selected())return;setBusy(true);try{download(await blobOf(processed(selected())),'pocketscan-page-'+(current+1)+'.jpg');status('Image exported.')}catch(e){status(e.message,true)}finally{setBusy(false)}};
 $('txt').onclick=()=>{if(!busy)download(new Blob([pages.map((p,i)=>'--- Page '+(i+1)+' ---\n'+(p.text||'[No recognized text]')).join('\n\n')],{type:'text/plain;charset=utf-8'}),'pocketscan-text.txt')};
-$('pdf').onclick=async()=>{if(busy||!pages.length)return;setBusy(true);try{status('Building PDF locally…');const {PDFDocument}=await import('./vendor/pdf-lib.esm.min.mjs'),doc=await PDFDocument.create();for(const p of pages){const canvas=processed(p),blob=await blobOf(canvas),image=await doc.embedJpg(await blob.arrayBuffer()),layout=fitPage(canvas.width,canvas.height,$('size').value),page=doc.addPage([layout.pageWidth,layout.pageHeight]);page.drawImage(image,{x:layout.x,y:layout.y,width:layout.w,height:layout.h});canvas.width=canvas.height=1}download(new Blob([await doc.save()],{type:'application/pdf'}),'pocketscan.pdf');status('PDF exported.')}catch(e){status('PDF export failed: '+e.message,true)}finally{setBusy(false)}};
+async function buildPDF(){
+ const {PDFDocument}=await import('./vendor/pdf-lib.esm.min.mjs'),doc=await PDFDocument.create();
+ for(const p of pages){const canvas=processed(p),blob=await blobOf(canvas),image=await doc.embedJpg(await blob.arrayBuffer()),layout=fitPage(canvas.width,canvas.height,$('size').value),page=doc.addPage([layout.pageWidth,layout.pageHeight]);page.drawImage(image,{x:layout.x,y:layout.y,width:layout.w,height:layout.h});canvas.width=canvas.height=1}
+ return await doc.save();
+}
+$('pdf').onclick=async()=>{if(busy||!pages.length)return;setBusy(true);try{status('Building PDF locally…');download(new Blob([await buildPDF()],{type:'application/pdf'}),'pocketscan.pdf');status('PDF exported.')}catch(e){status('PDF export failed: '+e.message,true)}finally{setBusy(false)}};
+let sending=false;
+$('sendPaperwork').onclick=async()=>{
+ if(!embedded||busy||!pages.length)return;setBusy(true);sending=true;
+ try{status('Building scan locally…');const pdf=await buildPDF();if(pdf.byteLength>64*1024*1024)throw Error('Scan exceeds 64 MiB.');const bytes=pdf.buffer.slice(pdf.byteOffset,pdf.byteOffset+pdf.byteLength);status('Adding pages to Paperwork…');window.parent.postMessage({type:'paperwork:scan-pdf',bytes},location.origin,[bytes]);}
+ catch(e){sending=false;setBusy(false);status('Could not send scan: '+e.message,true)}
+};
+window.addEventListener('message',e=>{
+ if(!embedded||!sending||e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='paperwork:scan-result')return;
+ sending=false;setBusy(false);status(e.data.ok?'Pages added to Paperwork.':String(e.data.message||'Import failed.'),!e.data.ok);
+});
+
 show();
 async function offline(){if(!window.isSecureContext||!('serviceWorker'in navigator)){$('offline').textContent='Offline reopening unavailable in this browser.';return}try{const registration=await navigator.serviceWorker.register('./sw.js',{scope:'./'});const refresh=()=>{$('offline').textContent=navigator.serviceWorker.controller?'Offline resources cached · pages are not stored.':'Preparing offline resources; keep this page open.'};navigator.serviceWorker.addEventListener('controllerchange',refresh);refresh();if(registration.installing)registration.installing.addEventListener('statechange',()=>{if(registration.installing?.state==='redundant')$('offline').textContent='Offline installation failed; reload when online.'})}catch{$('offline').textContent='Offline installation unavailable; reload when online.'}}offline();

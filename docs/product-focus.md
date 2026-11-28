@@ -13,3 +13,6 @@ The branch `hold/parked-apps` preserves the main snapshot at 40535c13a853be89fff
 
 ## Delivery
 One bounded functional change at a time. Check relevant CI, add regressions, merge only after required checks pass, and verify deployment before claiming live. Prioritize actual integration over cosmetic changes; no new standalone product without approval.
+
+## First integration implementation
+Paperwork embeds the existing PocketScan module in a scanner dialog and explicitly accepts a size-bounded image PDF from that same-origin frame. Existing PDF pages are appended rather than replaced. The standalone scanner URL remains available for migration; OCR text is not yet embedded as a searchable PDF layer. Browser CI and actual mobile testing must verify the new flow before claiming production readiness.
