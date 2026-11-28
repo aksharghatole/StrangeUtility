@@ -1,0 +1,15 @@
+# Product focus — 2026-11-28
+
+## Active products
+- Paperwork: document editor and management suite. Evaluate PocketScan camera capture, OCR, and PDF export, Word-to-PDF conversion, and PrintScale tiled output as modules. Keep file uploads explicit; retain local processing where possible. Existing Word-to-PDF hosting is not changed.
+- Blind: camera colour recognition and accessibility. Reuse relevant ContrastField contrast logic after review; improve voice and clothing workflows, Android usability and physical-device validation.
+- DeviceBridge: secure device pairing and file/text transfer. Evaluate FileManifest hashing and verification and BatchRename filename planning as optional tools. Preserve original filenames and require explicit confirmation for modifications.
+
+## On hold
+DataForge, TableDelta, Daily Discovery, WaveCut, SlotWeave, CutLedger, SubtitleBench, ReceiptSplit and ValueLens are independent parked products. PocketScan, Word to PDF, PrintScale, ContrastField and FileManifest are parked standalone products retained as integration references. BatchRename (#55) and UnitSpec (#43) remain in existing feature branches and are not to be merged as standalone products without approval. BatchRename may be reused through a new scoped DeviceBridge PR.
+
+## Preservation and release
+The branch `hold/parked-apps` preserves the main snapshot at 40535c13a853be89fff386d0511cef8e264a5011. Existing feature branches preserve unmerged work. The main tree retains dormant app source and tests, and existing direct launch URLs and backend services remain unchanged, so integrations can be developed incrementally without destructive migrations. Only the three flagship products appear on the main portal. Do not remove staging, code, services, or data until migration and rollback have been verified and deletion/decommissioning approved.
+
+## Delivery
+One bounded functional change at a time. Check relevant CI, add regressions, merge only after required checks pass, and verify deployment before claiming live. Prioritize actual integration over cosmetic changes; no new standalone product without approval.

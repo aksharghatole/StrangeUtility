@@ -24,6 +24,14 @@ export function launchLinks(registry) {
   });
 }
 
+// Product focus is opt-in: new registry entries must not become standalone products automatically.
+export const ACTIVE_PRODUCTS = Object.freeze(['paperwork', 'blind', 'devicebridge']);
+
+export function activeProductLinks(registry) {
+  if (!Array.isArray(registry)) return [];
+  return launchLinks(registry.filter(app => app && ACTIVE_PRODUCTS.includes(app.id)));
+}
+
 async function renderPortal() {
   const list = document.querySelector('#apps');
   const message = document.querySelector('#message');
@@ -32,7 +40,7 @@ async function renderPortal() {
     const response = await fetch(new URL('../registry.json', import.meta.url));
     if (!response.ok) throw new Error('Registry unavailable');
 
-    const links = launchLinks(await response.json());
+    const links = activeProductLinks(await response.json());
     const fragment = document.createDocumentFragment();
     for (const app of links) {
       const card = document.createElement('article');
