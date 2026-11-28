@@ -24,3 +24,6 @@ Real PDF import, annotation, export and mobile browser smoke passed in CI 456169
 ## StrangeUtility import
 Source: https://github.com/aksharghatole/Paperwork/tree/ea71b24311560a1148c5079162074562e750da30
 Imported unchanged. Real PDF browser tests passed before this packaging change. No standalone LICENSE was present at this source snapshot; preserve authorship and do not infer an open-source licence.
+
+## Integrated document scanning
+Select **Scan pages** to open the existing PocketScan capture, crop, rotation, image cleanup and local English OCR tools inside Paperwork. Choose **Add pages to Paperwork** to append a locally generated image PDF to the current document without a download/re-import step. Existing pages and edits stay intact; the insertion supports undo/redo. OCR is editable text in the scanner, not a searchable PDF text layer. The scanner needs its own cached assets for offline reopening; first-time scanner use may require a connection. Closing the scanner retains its current session; successful insertion clears it. Browser integration and physical mobile checks are pending.
