@@ -34,3 +34,5 @@ test('API rejects cross-origin requests and oversized JSON without changing room
   assert.equal(leave.status,200);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+
+require('node:test')('queued rename preserves extensions and rejects collisions',()=>{const {plan,exportPlan}=require('./public/rename.js');const assert=require('node:assert/strict');assert.equal(plan(['a.jpg'],{prefix:'x-',numbered:true,start:7})[0].target,'x-a_007.jpg');assert.equal(plan(['a+b.txt'],{find:'+',replace:'-'})[0].target,'a-b.txt');assert.deepEqual(JSON.parse(exportPlan(plan(['a.txt'],{prefix:'new-'}))),[{original:'a.txt',target:'new-a.txt'}]);for(const rows of [plan(['a.txt','b.txt'],{find:'a',replace:'b'}),plan(['A.txt','a.txt']),plan(['a.txt'],{prefix:'/'}),plan(['a.txt'],{find:'a',replace:'CON'})]){assert.ok(rows.some(r=>r.error));assert.throws(()=>exportPlan(rows))}assert.throws(()=>plan(['a'],{start:NaN}));});
