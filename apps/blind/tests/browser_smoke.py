@@ -54,6 +54,32 @@ def main():
             with output.open(encoding="utf-8", newline="") as handle:
                 rows = list(csv.DictReader(handle))
             assert {row["HEX"].upper() for row in rows} == {"#00FF00", "#112233"}
+            page.locator("#paletteTransfer summary").click()
+            page.locator("#makeBackup").click()
+            backup = page.locator("#backupText").input_value()
+            import json
+            data = json.loads(backup)
+            assert data["version"] == 1 and len(data["colours"]) == 2
+            data["colours"].extend([
+                {"hex": "#00ff00", "name": "Duplicate"},
+                {"hex": "#abcdef", "name": "=Unsafe formula", "date": "2026-01-01"},
+            ])
+            page.locator("#backupText").fill(json.dumps(data))
+            page.locator("#restoreBackup").click()
+            expect(page.locator("#backupStatus")).to_contain_text("Restored 1 colour; 3 duplicates skipped")
+            expect(page.locator("#count")).to_have_text("(3)")
+            page.locator("#restoreBackup").click()
+            expect(page.locator("#backupStatus")).to_have_text("No new colours to restore.")
+            data["colours"].extend([{"hex": "#123456", "name": "Valid"}, {"hex": "invalid", "name": "Bad"}])
+            page.locator("#backupText").fill(json.dumps(data))
+            page.locator("#restoreBackup").click()
+            expect(page.locator("#backupStatus")).to_contain_text("Existing colours unchanged")
+            expect(page.locator("#count")).to_have_text("(3)")
+            with page.expect_download() as downloaded:
+                page.locator("#export").click()
+            downloaded.value.save_as(str(output))
+            with output.open(encoding="utf-8", newline="") as handle:
+                assert any(row["Name"] == "'=Unsafe formula" for row in csv.DictReader(handle))
             page.locator("#photo").set_input_files(str(photo))
             expect(page.locator("#status")).to_contain_text("Photo loaded")
             expect(page.locator("#hex")).to_have_text("#FF0000", ignore_case=True)
@@ -77,10 +103,10 @@ def main():
             expect(page.locator("#camera")).to_have_text("Open camera")
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             assert page.evaluate("navigator.serviceWorker.controller.scriptURL").endswith("/apps/blind/sw.js")
-            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v1'))")
+            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v2'))")
             context.set_offline(True)
             page.reload(wait_until="load")
-            expect(page.locator("#count")).to_have_text("(2)")
+            expect(page.locator("#count")).to_have_text("(3)")
             page.locator("#manualHex").fill("#ABCDEF")
             page.locator("#lookup").click()
             expect(page.locator("#hex")).to_have_text("#ABCDEF", ignore_case=True)
