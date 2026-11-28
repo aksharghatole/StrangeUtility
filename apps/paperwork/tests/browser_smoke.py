@@ -132,6 +132,40 @@ def main():
             expect(page.locator("#count")).to_have_text("3")
             page.locator("#redo").click()
             expect(page.locator("#count")).to_have_text("4")
+            # Verify the explicit server handoff without uploading any test file to a public service.
+            page.locator("#convertWord").click()
+            expect(page.locator("#convertDialog")).to_be_visible()
+            expect(page.locator("#sendConvert")).to_be_disabled()
+            page.locator("#wordFile").set_input_files({"name":"wrong.exe","mimeType":"application/octet-stream","buffer":b"test"})
+            expect(page.locator("#sendConvert")).to_be_disabled()
+            page.locator("#wordFile").set_input_files({"name":"draft.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":b"synthetic test"})
+            expect(page.locator("#sendConvert")).to_be_enabled()
+            assert not any("word-to-pdf-b4dr.onrender.com" in address for _,address in outgoing)
+            page.evaluate("""() => {
+                document.querySelector('#convertForm').addEventListener('submit', event => {
+                    event.preventDefault();
+                    window.testConversion = {action: event.target.action, method: event.target.method,
+                      target: event.target.target, filename: new FormData(event.target).get('file').name};
+                }, {once:true});
+            }""")
+            page.locator("#sendConvert").click()
+            assert page.evaluate("window.testConversion") == {"action":"https://word-to-pdf-b4dr.onrender.com/api/convert","method":"post","target":"_blank","filename":"draft.docx"}
+            expect(page.locator("#convertStatus")).to_contain_text("No completion has been verified")
+            page.locator("#convertedFile").set_input_files({"name":"bad.pdf","mimeType":"application/pdf","buffer":b"not a pdf"})
+            expect(page.locator("#convertStatus")).to_contain_text("not a PDF")
+            expect(page.locator("#count")).to_have_text("4")
+            page.locator("#convertedFile").set_input_files(str(extra))
+            expect(page.locator("#convertDialog")).to_be_hidden(timeout=60000)
+            wait_render(page, "5 / 5")
+            with page.expect_download(timeout=60000) as converted_export:
+                page.locator("#export").click()
+            converted_output = folder / "converted-merged.pdf"
+            converted_export.value.save_as(str(converted_output))
+            converted_result = PdfReader(str(converted_output))
+            assert len(converted_result.pages) == 5
+            assert "Third page" in converted_result.pages[4].extract_text()
+            page.locator("#undo").click()
+            expect(page.locator("#count")).to_have_text("4")
             assert not any(method not in ('GET', 'HEAD') or not address.startswith(url.split('/apps/')[0] + '/') for method, address in outgoing), outgoing
             page.wait_for_function('navigator.serviceWorker.controller !== null', timeout=60000)
             desktop.set_offline(True)
