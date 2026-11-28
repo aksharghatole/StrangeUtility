@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { launchLinks } from '../portal/portal.js';
+import { launchLinks, activeProductLinks } from '../portal/portal.js';
 
 test('portal exposes only launchable app destinations', () => {
   const links = launchLinks([
@@ -33,4 +33,12 @@ test('portal trims descriptions and caps their display length', () => {
   const [app] = launchLinks([{ id: 'local', name: 'Local app', path: 'apps/local/', description: `  ${'A'.repeat(200)}  ` }]);
   assert.equal(app.description.length, 138);
   assert.equal(app.description, `${'A'.repeat(137)}…`);
+});
+
+test('main portal exposes exactly the three flagship products', () => {
+  const registry = JSON.parse(readFileSync('registry.json', 'utf8'));
+  assert.deepEqual(activeProductLinks(registry).map(app => app.name), ['Paperwork', 'Blind', 'DeviceBridge']);
+  assert.equal(activeProductLinks(null).length, 0);
+  assert.equal(activeProductLinks([{id:'new-tool', name:'New tool', path:'apps/new-tool/', status:'stable'}]).length, 0);
+  assert.match(readFileSync('portal/portal.js','utf8'), /activeProductLinks\(await response\.json\(\)\)/);
 });
