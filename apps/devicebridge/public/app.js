@@ -276,7 +276,7 @@ function openEvents(credentials){
 
 async function join(create){if(busy||session)return;if(!navigator.onLine){notice('Connect to the internet to create or join a room.');return;}busy=true;$('create').disabled=true;strictPairing=$('strictPairing').checked;try{if(!window.RTCPeerConnection)throw Error('WebRTC not supported');let name=$('name').value.trim()||defaultName;localStorage.setItem('bridge-name',name);config=await fetch('/api/config').then(r=>r.json());session=await api(create?'create':'join',{name,code:$('roomInput').value});$('welcome').hidden=true;$('workspace').hidden=false;selectView('all');$('roomCode').textContent=session.code.slice(0,5)+'-'+session.code.slice(5);$('qr').src='/api/qr?invite='+encodeURIComponent(invite());events=openEvents(session);}catch(e){notice(e.message);}finally{busy=false;$('create').disabled=false;}}
 $('create').onclick=()=>join(true);$('joinForm').onsubmit=e=>{e.preventDefault();join(false);};$('copyInvite').onclick=()=>copy(invite());
-$('leave').onclick=()=>{if(!session)return;api('leave',creds()).catch(()=>{});events.close();for(let p of peers.values())closePeer(p);peers.clear();names.clear();session=null;resetRoomTools();for(let a of activities)dispose(a);activities.clear();updateBatch();$('activity').replaceChildren(el('p','empty','No transfers yet.'));queued=[];$('message').value='';$('activitySearch').value='';unread=0;selectView('all');memoryUI();renderQueue();$('workspace').hidden=true;$('welcome').hidden=false;$('roomInput').value='';history.replaceState(null,'',location.pathname);};
+$('leave').onclick=()=>{if(!session)return;api('leave',creds()).catch(()=>{});events.close();for(let p of peers.values())closePeer(p);peers.clear();names.clear();session=null;resetRoomTools();for(let a of activities)dispose(a);activities.clear();updateBatch();$('activity').replaceChildren(el('p','empty','No transfers yet.'));queued=[];for(const id of renameInputs){if(id==='renameNumbered')$(id).checked=false;else $(id).value=id==='renameStart'?'1':'';}$('renamePanel').open=false;$('message').value='';$('activitySearch').value='';unread=0;selectView('all');memoryUI();renderQueue();$('workspace').hidden=true;$('welcome').hidden=false;$('roomInput').value='';history.replaceState(null,'',location.pathname);};
 window.addEventListener('pagehide',()=>{if(screen)stopScreen(screen,'Page closed');if(session)navigator.sendBeacon('/api/leave',new Blob([JSON.stringify(creds())],{type:'application/json'}));});
 function signal(p,kind,data){return session?api('signal',{...creds(),to:p.id,kind,data}):Promise.resolve();}
 function ensure(id){if(peers.has(id))return peers.get(id);let pc=new RTCPeerConnection(config),p={id,pc,dc:null,ice:[],chain:Promise.resolve(),sending:null,receiving:null,closed:false};peers.set(id,p);pc.onicecandidate=e=>{if(e.candidate)signal(p,'ice',e.candidate.toJSON()).catch(()=>{});};pc.onconnectionstatechange=()=>{renderDevices();if(['failed','closed'].includes(pc.connectionState)){fail(p,'Connection lost');scheduleRetry(p);}};pc.ondatachannel=e=>attach(p,e.channel);return p;}
@@ -290,7 +290,36 @@ const chosen=()=>peers.get($('recipient').value);
 function updateButtons(){screenUI();watchUI();let p=chosen(),ready=usable(p);$('sendFiles').disabled=!ready||!queued.length||!!p.sending;$('sendText').disabled=!ready||!$('message').value.trim();}
 $('recipient').onchange=updateButtons;$('message').oninput=updateButtons;
 function addFiles(files){for(let f of files){if(f.size>DISK_MAX){notice(f.name+' exceeds 1 GiB');continue;}queued.push(f);if(f.size>MAX)notice('Large file: recipient must support direct saving to disk.');}renderQueue();}
-function renderQueue(){$('queueCount').textContent=queued.length?queued.length+' selected · '+fmt(queued.reduce((n,f)=>n+f.size,0)):'No files selected';$('clearQueue').disabled=!queued.length;$('queue').replaceChildren();queued.forEach((f,i)=>{let row=el('div','queued');row.append(el('span','',f.name+' · '+fmt(f.size)),btn('Remove',()=>{queued.splice(i,1);renderQueue();},'ghost'));$('queue').append(row);});updateButtons();}
+const originalNames=new WeakMap();let renameRows=[],renameSnapshot=[];
+function invalidateRename(){
+ renameRows=[];renameSnapshot=[];$('renameResults').replaceChildren();$('applyRename').disabled=true;$('exportRename').disabled=true;$('previewRename').disabled=!queued.length;$('restoreRename').disabled=!queued.some(f=>originalNames.has(f));$('renameStatus').textContent=queued.length?'Preview required after queue or rule changes.':'Select files to begin.';
+}
+const renameInputs=['renameFind','renameReplace','renamePrefix','renameSuffix','renameNumbered','renameStart'];
+for(const id of renameInputs)$(id).addEventListener('input',invalidateRename);
+function renameCurrent(){return renameSnapshot.length===queued.length&&renameSnapshot.every((f,i)=>f===queued[i])&&renameRows.length===queued.length&&renameRows.length>0&&!renameRows.some(r=>r.error)}
+$('previewRename').onclick=()=>{
+ invalidateRename();
+ try{
+  if(!window.DeviceBridgeRename)throw Error('Rename tools unavailable. Reload the page.');
+  renameSnapshot=queued.slice();renameRows=DeviceBridgeRename.plan(queued.map(f=>f.name),{find:$('renameFind').value,replace:$('renameReplace').value,prefix:$('renamePrefix').value,suffix:$('renameSuffix').value,numbered:$('renameNumbered').checked,start:$('renameStart').value===''?NaN:Number($('renameStart').value)});
+  const errors=renameRows.filter(r=>r.error).length,changes=renameRows.filter(r=>r.target!==r.original&&!r.error).length;
+  $('renameStatus').textContent=renameRows.length+' files · '+changes+' changes · '+errors+' errors';
+  const fragment=document.createDocumentFragment();
+  for(const r of renameRows){const row=el('div','rename-row');row.append(el('strong','',r.original),el('span','',r.target||'—'));if(r.error)row.append(el('small','',r.error));fragment.append(row)}
+  $('renameResults').append(fragment);$('applyRename').disabled=errors>0||changes===0;$('exportRename').disabled=errors>0;
+ }catch(e){$('renameStatus').textContent=e.message}
+};
+$('applyRename').onclick=()=>{
+ if(!renameCurrent()||!renameRows.some(r=>r.target!==r.original))return;
+ if(!confirm('Apply these names to the outgoing queue only? Original files will not be changed.'))return;
+ try{
+  const next=queued.map((file,i)=>{const name=renameRows[i].target;if(name===file.name)return file;const copy=new File([file],name,{type:file.type,lastModified:file.lastModified});originalNames.set(copy,originalNames.get(file)||file);return copy;});
+  queued=next;renderQueue();$('renameStatus').textContent='Names applied to outgoing copies. Original files are unchanged.';
+ }catch(e){$('renameStatus').textContent='Could not apply names: '+e.message}
+};
+$('exportRename').onclick=()=>{if(!renameCurrent())return;downloadBlob(new Blob([DeviceBridgeRename.exportPlan(renameRows)],{type:'application/json'}),'rename-plan.json')};
+$('restoreRename').onclick=()=>{queued=queued.map(f=>originalNames.get(f)||f);renderQueue();$('renameStatus').textContent='Original filenames restored in the queue.'};
+function renderQueue(){invalidateRename();$('queueCount').textContent=queued.length?queued.length+' selected · '+fmt(queued.reduce((n,f)=>n+f.size,0)):'No files selected';$('clearQueue').disabled=!queued.length;$('queue').replaceChildren();queued.forEach((f,i)=>{let row=el('div','queued');row.append(el('span','',f.name+' · '+fmt(f.size)),btn('Remove',()=>{queued.splice(i,1);renderQueue();},'ghost'));$('queue').append(row);});updateButtons();}
 $('camera').onchange=e=>{addFiles(e.target.files);e.target.value='';};
 $('files').onchange=e=>{addFiles(e.target.files);e.target.value='';};for(let ev of ['dragenter','dragover','dragleave','drop'])$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.toggle('drag',ev==='dragenter'||ev==='dragover');if(ev==='drop')addFiles(e.dataTransfer.files);});
 function activity(title,subtitle){$('activity').querySelector('.empty')?.remove();let row=el('div','item'),info=el('div'),status=el('small','',subtitle),actions=el('div','actions');info.append(el('strong','',title),status);row.append(info,actions);$('activity').prepend(row);let a={row,info,status,actions,done:false};activities.add(a);filterActivity();return a;}
