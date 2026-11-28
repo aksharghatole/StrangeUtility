@@ -48,10 +48,11 @@ $('scan').onclick=()=>{if(!ready||busy)return;if(!scanFrame.hasAttribute('src'))
 $('closeScan').onclick=()=>{if(!scanImporting)scanDialog.close()};
 scanDialog.addEventListener('cancel',e=>{if(scanImporting)e.preventDefault()});
 window.addEventListener('message',async e=>{
- if(e.origin!==location.origin||e.source!==scanFrame.contentWindow||!scanDialog.open||e.data?.type!=='paperwork:scan-pdf')return;
+ if(e.origin!==location.origin||e.source!==scanFrame.contentWindow||e.data?.type!=='paperwork:scan-pdf')return;
  if(scanImporting)return;
  const bytes=e.data.bytes;
  const reply=(ok,message)=>e.source.postMessage({type:'paperwork:scan-result',ok,message},location.origin);
+ if(!scanDialog.open){reply(false,'Scanner was closed. Reopen it and try again.');return}
  if(!ready||busy||!(bytes instanceof ArrayBuffer)||bytes.byteLength<5||bytes.byteLength>64*1024*1024){reply(false,'Scan cannot be imported (invalid PDF, busy editor or size exceeds 64 MiB).');return}
  if(new TextDecoder().decode(new Uint8Array(bytes,0,5))!=='%PDF-'){reply(false,'Scan is not a PDF.');return}
  scanImporting=true;$('closeScan').disabled=true;$('scanStatus').textContent='Adding scanned pages to the document…';
