@@ -115,3 +115,6 @@ Run `npm test` for HTTP room lifecycle, QR generation and signaling authorizatio
 ## Third-party notice
 
 Vendored QRCode JavaScript by Kazuhiko Arase (MIT, copyright 2009), adapted by qrcode-terminal. See vendor/LICENSE and source headers. All other app files are original for this project.
+
+## File integrity (FileManifest integration)
+The File integrity panel computes SHA-256 for local files up to 64 MiB and compares them with a pasted expected checksum, without a room or a network upload. In-memory received files within the same limit also offer Check SHA-256. Copy checksums between devices through an independently trusted channel; matching bytes do not establish identity or safety. Existing negotiated CRC32 transfer checks remain unchanged, and direct-to-disk files can be selected manually. File contents and checksums are not persisted. The offline shell includes this feature after successful caching. Automated browser verification and production cutover are pending; the existing Render service is unchanged.

@@ -12,6 +12,14 @@ try:
    x.on('request',lambda req: event_requests.append(req.url) if '/api/events?' in req.url else None)
    x.on('pageerror',lambda e:print('PAGE ERROR',e))
    x.goto('http://localhost:3418')
+  import hashlib
+  expected=hashlib.sha256(b'hello').hexdigest()
+  a.set_input_files('#integrityFile',{'name':'hash.txt','mimeType':'text/plain','buffer':b'hello'})
+  expect(a.locator('#integrityHash')).to_have_value(expected)
+  a.fill('#expectedHash',expected.upper()); expect(a.locator('#integrityStatus')).to_contain_text('Match')
+  a.fill('#expectedHash','0'*64); expect(a.locator('#integrityStatus')).to_contain_text('Mismatch')
+  a.fill('#expectedHash','invalid'); expect(a.locator('#integrityStatus')).to_contain_text('64 hexadecimal')
+  a.click('#clearIntegrity'); expect(a.locator('#integrityHash')).to_have_value(''); expect(a.locator('#copyIntegrity')).to_be_disabled()
   a.click('#theme'); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.reload(); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.check('#historyEnabled'); b.check('#historyEnabled');
   a.fill('#name','Laptop'); a.click('#create'); expect(a.locator('#roomCode')).not_to_have_text(''); code=a.locator('#roomCode').inner_text(); expect(a.locator('#qr')).to_be_visible(); a.wait_for_function("document.querySelector('#qr').complete && document.querySelector('#qr').naturalWidth > 0")
   b.fill('#name','Phone'); b.fill('#roomInput',code); b.click('#joinForm button'); expect(a.locator('#recipient option')).to_have_text('Phone',timeout=15000); expect(b.locator('#recipient option')).to_have_text('Laptop',timeout=15000)
@@ -39,6 +47,10 @@ try:
   with b.expect_download() as d: b.get_by_role('button',name='Download',exact=True).click()
   assert Path(d.value.path()).read_bytes()==payload
   expect(b.locator('#activity')).to_contain_text('CRC32 verified')
+  b.get_by_role('button',name='Check SHA-256',exact=True).click()
+  expect(b.locator('#integrityHash')).to_have_value(hashlib.sha256(payload).hexdigest())
+  b.fill('#expectedHash',hashlib.sha256(payload).hexdigest()); expect(b.locator('#integrityStatus')).to_contain_text('Match')
+  b.click('#clearIntegrity')
   # Pause immediately after accepting a deliberately larger transfer.
   a.evaluate("() => { const old=window.setTimeout; window.testOriginalSetTimeout=old; }")
   a.set_input_files('#files',{'name':'pause.bin','mimeType':'application/octet-stream','buffer':payload*8})
@@ -107,6 +119,8 @@ try:
   a.set_input_files('#files',{'name':'decline.txt','mimeType':'text/plain','buffer':b'no'}); a.click('#sendFiles'); b.get_by_role('button',name='Decline',exact=True).click(); expect(a.locator('#activity')).to_contain_text('Declined or recipient busy'); b.click('#leave'); expect(b.locator('#sharedNote')).to_have_value(''); expect(a.locator('#recipient option')).to_have_text('No connected devices'); b.evaluate("navigator.serviceWorker.ready")
   b.wait_for_function("navigator.serviceWorker.controller !== null")
   b.context.set_offline(True); b.reload(); expect(b.locator('#offlineBanner')).to_be_visible(); b.click('#create'); expect(b.locator('#notice')).to_contain_text('Connect to the internet')
+  b.set_input_files('#integrityFile',{'name':'offline.txt','mimeType':'text/plain','buffer':b'hello'})
+  expect(b.locator('#integrityHash')).to_have_value(expected)
   b.context.set_offline(False)
   # Test strict mode independently from the default compatibility flow.
   c=browser.new_page(); e=browser.new_page()
