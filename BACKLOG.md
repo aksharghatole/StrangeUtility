@@ -131,3 +131,5 @@ Three flagship products: Paperwork, Blind, DeviceBridge. Park independent utilit
 - Paperwork Word conversion: explicit upload form to existing service and local PDF append implemented; browser regression pending. Existing public service is not changed. Direct cross-origin response, live conversion verification, and security/hosting cutover remain separate gates.
 
 - Paperwork poster PDF: integrated PrintScale sheet layout and clipped image PDF generation, export and undoable append; browser/physical print checks pending. Existing standalone source preserved.
+
+- Paperwork document workspace: consolidated task launcher, compact header and validated selected-page PDF export with preserved document order. Added range unit and real PDF browser regressions. CI pending.
