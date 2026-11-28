@@ -19,7 +19,7 @@
     "source": "https://github.com/aksharghatole/Blind",
     "path": "apps/blind/",
     "sourceCommit": "4485646b40ef039e7c2068ca2d3f5c674b85ae1f",
-    "notes": "Browser and offline tests passed. Local palette transfer added; new CI and physical-device verification pending. Published debug-signed Android testing APK; physical-device checks pending. Export saved colours before upgrading; signing keys may differ.",
+    "notes": "Browser and offline tests passed. Local palette transfer and text contrast assistance integrated; new contrast CI and physical-device verification pending. Published debug-signed Android testing APK; physical-device checks pending. Export saved colours before upgrading; signing keys may differ.",
     "apkWorkflow": "https://github.com/aksharghatole/StrangeUtility/actions/runs/45620567477",
     "androidRelease": {
       "tag": "blind-preview-957522aa3249",
