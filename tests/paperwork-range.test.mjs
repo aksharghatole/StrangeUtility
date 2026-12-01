@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {runInNewContext} from 'node:vm';
+const html=readFileSync('apps/paperwork/index.html','utf8');const start=html.indexOf('function parsePageRange('),end=html.indexOf('const workspaceTools=',start);assert.ok(start>=0&&end>start);const parse=runInNewContext(html.slice(start,end)+';parsePageRange');
+test('page selection preserves requested order and removes duplicates',()=>{assert.deepEqual(Array.from(parse('2, 1, 3–5, 4',5)),[1,0,2,3,4]);assert.deepEqual(Array.from(parse('1-1',1)),[0])});
+test('invalid ranges and missing document are rejected',()=>{for(const v of ['', '1,', '0','3-1','1-9','1e2','1.5','1,,2','99999999999999999999','x'])assert.throws(()=>parse(v,5));assert.throws(()=>parse('1',0))});

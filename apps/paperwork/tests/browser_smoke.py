@@ -59,8 +59,31 @@ def main():
             page.on("request", lambda req: outgoing.append((req.method, req.url)))
             page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(url.split('/apps/')[0] + '/') else route.abort())
             ready(page, url)
+            expect(page.locator("#quickScan")).to_be_visible()
+            expect(page.locator("#quickConvert")).to_be_visible()
+            page.locator("#quickPoster").click()
+            expect(page.locator("#posterDialog")).to_be_visible()
+            page.locator("#posterClose").click()
+            page.locator("#quickTools").click()
+            expect(page.locator("#exportRange")).to_be_disabled()
+            page.locator("#closeWorkspaceTools").click()
             open_pdf(page, original)
             wait_render(page, "1 / 2")
+            page.locator("#documentTools").click()
+            expect(page.locator("#workspaceSummary")).to_contain_text("2 pages")
+            page.locator("#pageRange").fill("3")
+            expect(page.locator("#exportRange")).to_be_disabled()
+            page.locator("#pageRange").fill("2, 1, 2")
+            expect(page.locator("#rangeStatus")).to_contain_text("2 pages selected")
+            with page.expect_download(timeout=60000) as range_download:
+                page.locator("#exportRange").click()
+            range_file=folder / "range.pdf"
+            range_download.value.save_as(str(range_file))
+            range_pdf=PdfReader(str(range_file))
+            assert len(range_pdf.pages)==2
+            assert "Second page" in range_pdf.pages[0].extract_text()
+            assert "First page" in range_pdf.pages[1].extract_text()
+            expect(page.locator("#count")).to_have_text("2")
             page.locator("#fitSelect").select_option("actual")
             expect(page.locator("#zoom")).to_have_value("100")
             page.locator("#plus").click()
@@ -109,6 +132,7 @@ def main():
             assert len(PdfReader(str(single)).pages) == 1
             scan_photo = folder / "scan.png"
             Image.new("RGB", (240, 320), (245, 240, 230)).save(scan_photo)
+            page.locator("#documentTools").click()
             page.locator("#scan").click()
             frame = page.frame_locator("#scanFrame")
             expect(frame.locator("#sendPaperwork")).to_be_hidden()
@@ -133,6 +157,7 @@ def main():
             page.locator("#redo").click()
             expect(page.locator("#count")).to_have_text("4")
             # Verify the explicit server handoff without uploading any test file to a public service.
+            page.locator("#documentTools").click()
             page.locator("#convertWord").click()
             expect(page.locator("#convertDialog")).to_be_visible()
             expect(page.locator("#sendConvert")).to_be_disabled()
@@ -167,6 +192,7 @@ def main():
             page.locator("#undo").click()
             expect(page.locator("#count")).to_have_text("4")
             # Tiled PDF uses real PDF page dimensions and a shared clipped image.
+            page.locator("#documentTools").click()
             page.locator("#poster").click()
             expect(page.locator("#posterDownload")).to_be_disabled()
             page.locator("#posterFile").set_input_files(str(scan_photo))
@@ -207,6 +233,7 @@ def main():
             offline_file = folder / 'offline.pdf'
             offline_download.value.save_as(str(offline_file))
             assert len(PdfReader(str(offline_file)).pages) == 2
+            page.locator("#documentTools").click()
             page.locator("#poster").click()
             page.locator("#posterFile").set_input_files(str(scan_photo))
             expect(page.locator("#posterDownload")).to_be_enabled()
@@ -221,6 +248,11 @@ def main():
             mobile = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             phone = mobile.new_page()
             ready(phone, url)
+            expect(phone.locator("#quickScan")).to_be_visible()
+            assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+            phone.locator("#quickTools").click()
+            expect(phone.locator("#workspaceTools")).to_be_visible()
+            phone.locator("#closeWorkspaceTools").click()
             open_pdf(phone, original)
             wait_render(phone, "1 / 2")
             phone.locator("#next").click()
