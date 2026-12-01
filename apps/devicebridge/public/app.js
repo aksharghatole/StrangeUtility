@@ -462,7 +462,7 @@ function addPaperworkAction(activity){
 async function openReceivedPDF(activity){
  const blob=activity.fileBlob;if(!blob||blob.size<5||blob.size>INTEGRITY_MAX||!globalThis.crypto?.randomUUID||location.origin!=='https://devicebridge-4ncq.onrender.com')return;
  if(outgoingPDF)finishOutgoingPDF(outgoingPDF,'Previous PDF handoff cancelled.');
- const id=crypto.randomUUID(),popup=window.open(PAPERWORK_URL+'?devicebridge-open='+encodeURIComponent(id),'_blank');
+ const id=crypto.randomUUID(),popup=window.open(PAPERWORK_URL+'#devicebridge-open='+id,'_blank');
  if(!popup){notice('Allow popups or download the PDF instead.');return}
  const name=(activity.fileName.replace(/\.pdf$/i,'').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,100).replace(/^[^a-zA-Z0-9]+/,'').trim()||'received')+'.pdf';
  const job={id,popup,name,activity,blob,bytes:null,ready:false,sent:false,timer:null};outgoingPDF=job;

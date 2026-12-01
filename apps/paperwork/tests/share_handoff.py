@@ -116,7 +116,9 @@ def main():
         except AssertionError:
             print("REVERSE HANDOFF DIAGNOSTICS", editor.url, editor.evaluate("window.handoffInitial"), editor.locator("#status").inner_text(), receiver.evaluate("outgoingPDF && {id:outgoingPDF.id, ready:outgoingPDF.ready, sent:outgoingPDF.sent, closed:outgoingPDF.popup.closed}"), flush=True)
             raise
-        assert editor.evaluate("new URL(location.href).searchParams.has('devicebridge-open')") is False
+        assert editor.evaluate("window.handoffInitial.opener") is True
+        assert '#devicebridge-open=' in editor.evaluate("window.handoffInitial.url")
+        assert editor.evaluate("location.hash === '' && !new URL(location.href).searchParams.has('devicebridge-open')")
         expect(editor.locator("#receivedPDFStatus")).to_contain_text("paperwork-selected.pdf",timeout=90000)
         expect(editor.locator("#openReceivedPDF")).to_be_enabled(timeout=30000)
         expect(editor.locator("#count")).to_have_text("0")
@@ -127,6 +129,11 @@ def main():
             editor.locator("#export").click()
         from pypdf import PdfReader
         assert "Share test document" in PdfReader(downloaded.value.path()).pages[0].extract_text()
+        # Browser URL cleanup must not interfere with the editor undo stack.
+        editor.locator("#undo").click()
+        expect(editor.locator("#count")).to_have_text("0")
+        editor.locator("#redo").click()
+        expect(editor.locator("#count")).to_have_text("1")
         with receiver.expect_popup() as opened:
             receiver.get_by_role("button", name="Open in Paperwork", exact=True).click()
         discarded=opened.value

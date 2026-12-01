@@ -294,19 +294,19 @@ $('shareRange').onclick=async()=>{
 let receivedPDFReady=()=>{};
 function initReceivedPDF(){
  const url=new URL(location.href),candidate=url.searchParams.get('devicebridge-open')||/^#devicebridge-open=([0-9a-f-]{36})$/i.exec(url.hash)?.[1];
- let source=window.opener;
+ const source=window.opener;
  if(!candidate||!/^[0-9a-f-]{36}$/i.test(candidate)||location.origin!==PAPERWORK_ORIGIN)return;
  const id=candidate;url.searchParams.delete('devicebridge-open');if(url.hash.startsWith('#devicebridge-open='))url.hash='';
- history.replaceState(null,'',url.pathname+url.search+url.hash);
+ // The editor's local `history` array is the undo stack, not window.history.
+ window.history.replaceState(null,'',url.pathname+url.search+url.hash);
+ if(!source){status('DeviceBridge opening tab unavailable. Download and open the PDF manually.',true);return}
  const dialog=$('receivedPDFDialog'),label=$('receivedPDFStatus'),open=$('openReceivedPDF'),discard=$('discardReceivedPDF');let file=null,opening=false,finished=false;
  const reply=type=>{try{source?.postMessage({type,id},BRIDGE_ORIGIN)}catch{}};
  function cleanup(){finished=true;file=null;open.disabled=true;clearTimeout(timer);window.removeEventListener('message',receive);try{window.opener=null}catch{}}
  function dismiss(){if(opening)return;if(!finished)reply('strangeutility:open-rejected');cleanup();dialog.close()}
  function receive(e){
-  if(finished||file||e.origin!==BRIDGE_ORIGIN||!e.source||e.data?.id!==id||(source&&e.source!==source))return;
-  // A browser may disown the opener. Pin the first exact-origin, nonce-matched probe; never accept bytes from an unbound source.
-  if(e.data.type==='strangeutility:open-probe'){if(!source)source=e.source;reply('strangeutility:open-ready');return}
-  if(!source||e.source!==source)return;
+  if(finished||file||e.origin!==BRIDGE_ORIGIN||e.source!==source||e.data?.id!==id)return;
+  if(e.data.type==='strangeutility:open-probe'){reply('strangeutility:open-ready');return}
   if(e.data.type!=='strangeutility:open-pdf')return;
   const {name,bytes}=e.data;
   if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<5||bytes.byteLength>SHARE_MAX||typeof name!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,110}\.pdf$/i.test(name)||new TextDecoder().decode(new Uint8Array(bytes,0,5))!=='%PDF-'){reply('strangeutility:open-rejected');cleanup();label.textContent='Invalid PDF handoff. Download and open the file manually if trusted.';return}
