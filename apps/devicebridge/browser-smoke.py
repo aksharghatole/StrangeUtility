@@ -63,10 +63,30 @@ try:
   assert d.value.suggested_filename=='test.bin'
   assert Path(d.value.path()).read_bytes()==payload
   expect(b.locator('#activity')).to_contain_text('CRC32 verified')
+  expect(b.locator('#activity')).to_contain_text('SHA-256 verified')
+  expect(a.locator('#activity')).to_contain_text('SHA-256 verified')
   b.get_by_role('button',name='Check SHA-256',exact=True).click()
   expect(b.locator('#integrityHash')).to_have_value(hashlib.sha256(payload).hexdigest())
   b.fill('#expectedHash',hashlib.sha256(payload).hexdigest()); expect(b.locator('#integrityStatus')).to_contain_text('Match')
   b.click('#clearIntegrity')
+  # A deliberately incorrect SHA-256 must fail even if the CRC32 is correct.
+  a.evaluate("() => { window.originalSend=send; send=(p,m)=>window.originalSend(p,m.type==='end'?{...m,sha256:'0'.repeat(64)}:m); }")
+  a.set_input_files('#files',{'name':'bad-digest.bin','mimeType':'application/octet-stream','buffer':payload})
+  a.click('#sendFiles'); b.get_by_role('button',name='Accept',exact=True).click()
+  bad=b.locator('#activity .item').filter(has_text='bad-digest.bin')
+  expect(bad).to_contain_text('SHA-256 mismatch',timeout=30000)
+  expect(bad.get_by_role('button',name='Download',exact=True)).to_have_count(0)
+  expect(a.locator('#activity .item').filter(has_text='bad-digest.bin')).to_contain_text('Cancelled by recipient')
+  a.evaluate("() => { send=window.originalSend; }")
+  # Simulate a compatible older sender which does not advertise SHA-256.
+  a.evaluate("() => { send=(p,m)=>{if(m.type==='offer'){const old={...m};delete old.sha256;return window.originalSend(p,old)}return window.originalSend(p,m)}; }")
+  a.set_input_files('#files',{'name':'legacy.bin','mimeType':'application/octet-stream','buffer':payload})
+  a.click('#sendFiles'); b.get_by_role('button',name='Accept',exact=True).click()
+  legacy=b.locator('#activity .item').filter(has_text='legacy.bin')
+  expect(legacy).to_contain_text('CRC32 verified',timeout=30000)
+  expect(legacy).not_to_contain_text('SHA-256 verified')
+  expect(a.locator('#activity .item').filter(has_text='legacy.bin')).to_contain_text('Delivered')
+  a.evaluate("() => { send=window.originalSend; }")
   # Pause immediately after accepting a deliberately larger transfer.
   a.evaluate("() => { const old=window.setTimeout; window.testOriginalSetTimeout=old; }")
   a.set_input_files('#files',{'name':'pause.bin','mimeType':'application/octet-stream','buffer':payload*8})
@@ -90,6 +110,7 @@ try:
   a.set_input_files('#files',{'name':'disk-test.bin','mimeType':'application/octet-stream','buffer':payload*4})
   a.click('#sendFiles'); b.get_by_role('button',name='Save to disk',exact=True).click()
   expect(b.locator('#activity .item').filter(has_text='disk-test.bin')).to_contain_text('Saved to disk',timeout=30000)
+  expect(b.locator('#activity .item').filter(has_text='disk-test.bin')).not_to_contain_text('SHA-256 verified')
   expect(a.locator('#activity .item').filter(has_text='disk-test.bin')).to_contain_text('Delivered')
   assert b.evaluate("async () => { const f=await (await (await navigator.storage.getDirectory()).getFileHandle('disk-test.bin')).getFile(); const bytes=new Uint8Array(await f.arrayBuffer()); return bytes.length===4194304 && bytes.every((v,i)=>v===i%256); }")
   # Interrupt a memory transfer after the receiver has retained a verified prefix.
@@ -111,6 +132,7 @@ try:
   b.get_by_role('button',name='Resume receiving',exact=True).click()
   item=b.locator('#activity .item').filter(has_text='recover.bin')
   expect(item).to_contain_text('CRC32 verified',timeout=30000)
+  expect(item).to_contain_text('SHA-256 verified')
   with b.expect_download() as recovered: item.get_by_role('button',name='Download',exact=True).click()
   assert Path(recovered.value.path()).read_bytes()==payload*8
   a.evaluate("() => { transferStats=window.recoveryOriginalStats; }")
