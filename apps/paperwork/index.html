@@ -293,7 +293,7 @@ $('shareRange').onclick=async()=>{
 
 function initReceivedPDF(){
  const url=new URL(location.href),candidate=url.searchParams.get('devicebridge-open')||/^#devicebridge-open=([0-9a-f-]{36})$/i.exec(url.hash)?.[1],source=window.opener;
- if(!candidate||!/^\x5b0-9a-f-\x5d{36}$/i.test(candidate)||location.origin!==PAPERWORK_ORIGIN)return;
+ if(!candidate||!/^[0-9a-f-]{36}$/i.test(candidate)||location.origin!==PAPERWORK_ORIGIN)return;
  const id=candidate;url.searchParams.delete('devicebridge-open');if(url.hash.startsWith('#devicebridge-open='))url.hash='';
  history.replaceState(null,'',url.pathname+url.search+url.hash);
  if(!source){status('DeviceBridge opening tab unavailable. Download and open the PDF manually.',true);return}
