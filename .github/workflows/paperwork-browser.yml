@@ -4,12 +4,14 @@ on:
     paths:
       - 'apps/paperwork/**'
       - 'apps/pocketscan/**'
+      - 'apps/devicebridge/public/**'
       - '.github/workflows/paperwork-browser.yml'
   push:
     branches: [main]
     paths:
       - 'apps/paperwork/**'
       - 'apps/pocketscan/**'
+      - 'apps/devicebridge/public/**'
       - '.github/workflows/paperwork-browser.yml'
   workflow_dispatch:
 permissions:
@@ -28,3 +30,4 @@ jobs:
       - run: python -m pip install playwright==1.51.0 pypdf==5.4.0 reportlab==4.4.0 pillow==11.2.1
       - run: python -m playwright install --with-deps chromium
       - run: python apps/paperwork/tests/browser_smoke.py
+      - run: python apps/paperwork/tests/share_handoff.py

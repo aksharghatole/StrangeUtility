@@ -373,3 +373,24 @@ if(m.type==='end'&&r?.id===m.id&&r.accepted){clearTimeout(r.timer);if(r.bytes!==
 if(m.type==='ack'&&t?.id===m.id&&t.phase==='ack'){clearTimeout(t.timer);finish(t.a,'Delivered');progress(t.a,t.f.size,t.f.size);recordFile(t.f.name,t.f.size,'Sent');nextFile(p,t.fs);return;}
 if(m.type==='cancel'){if(r?.id===m.id){abortReceive(p,r,'Cancelled by sender',false);}if(t?.id===m.id){clearTimeout(t.timer);failedSend(t,'Cancelled by recipient');p.sending=null;updateButtons();}}
 }
+
+// Explicit one-shot Paperwork handoff; no transfer credentials or file data in URLs.
+(function initPaperworkHandoff(){
+ const origin='https://aksharghatole.github.io',id=/^#paperwork-share=([0-9a-f-]{36})$/i.exec(location.hash)?.[1],source=window.opener;
+ if(!id||!source)return;
+ history.replaceState(null,'',location.pathname+location.search);
+ const panel=$('paperworkHandoff'),label=$('handoffStatus'),accept=$('acceptHandoff');let pending=null,finished=false;
+ panel.hidden=false;
+ const clear=()=>{finished=true;pending=null;accept.disabled=true;panel.hidden=true;window.removeEventListener('message',receivePDF);clearTimeout(timeout);try{window.opener=null}catch{}};
+ const reply=type=>{try{source.postMessage({type,id},origin)}catch{}};
+ function receivePDF(e){
+  if(finished||pending||e.origin!==origin||e.source!==source||e.data?.type!=='strangeutility:pdf'||e.data.id!==id)return;
+  const {bytes,name}=e.data;
+  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<5||bytes.byteLength>64*1024*1024||typeof name!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,110}\.pdf$/i.test(name)||new TextDecoder().decode(new Uint8Array(bytes,0,5))!=='%PDF-'){reply('strangeutility:rejected');clear();notice('Invalid PDF handoff.');return}
+  pending=new File([bytes],name,{type:'application/pdf'});label.textContent=name+' · '+fmt(pending.size)+' · review before adding to queue.';accept.disabled=false;clearTimeout(timeout);reply('strangeutility:received');window.removeEventListener('message',receivePDF);try{window.opener=null}catch{}
+ }
+ accept.onclick=()=>{if(!pending||finished)return;const file=pending;clear();addFiles([file]);notice('PDF added to send queue. Create or join a room, then explicitly send it.');if(session)selectView('sendPanel',true)};
+ $('discardHandoff').onclick=()=>{reply('strangeutility:rejected');clear();notice('PDF handoff discarded.')};
+ const timeout=setTimeout(()=>{if(!pending){clear();notice('Paperwork handoff expired. Open it again from Paperwork.')}},95000);
+ window.addEventListener('message',receivePDF);reply('strangeutility:ready');
+})();
