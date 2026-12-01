@@ -124,3 +124,5 @@ Expand Rename queued files for transfer to preview literal find/replace, prefixe
 
 ## Paperwork handoff
 A one-shot popup handoff accepts a size-bounded PDF (64 MiB) only from the official Paperwork origin and the opening tab, with a matching request ID. Validate the filename, PDF header and size, and review the incoming file before adding it to the queue. No automatic sending, persistence, or backend upload. Pair a device and explicitly send it as usual. The shared GitHub Pages origin is not a unique identity guarantee; user review remains necessary. Existing hosted service requires coordinated deployment before this integration is available online.
+
+Blind palettes can use the same one-shot handoff as Paperwork PDFs. DeviceBridge checks the fixed JSON filename, schema and size before offering queue approval. Existing PDF handoffs remain supported. No auto-send; the receiving Blind app validates the backup again before explicit merge. Hosted migration remains pending.

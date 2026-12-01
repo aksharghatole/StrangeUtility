@@ -5,6 +5,7 @@ on:
       - 'apps/paperwork/**'
       - 'apps/pocketscan/**'
       - 'apps/devicebridge/public/**'
+      - 'apps/blind/**'
       - '.github/workflows/paperwork-browser.yml'
   push:
     branches: [main]
@@ -12,6 +13,7 @@ on:
       - 'apps/paperwork/**'
       - 'apps/pocketscan/**'
       - 'apps/devicebridge/public/**'
+      - 'apps/blind/**'
       - '.github/workflows/paperwork-browser.yml'
   workflow_dispatch:
 permissions:

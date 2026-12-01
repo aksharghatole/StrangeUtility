@@ -28,6 +28,9 @@ def main():
             if u.hostname == "aksharghatole.github.io" and u.path.startswith("/StrangeUtility/apps/paperwork/"):
                 base = ROOT / "apps/paperwork"
                 relative = unquote(u.path.removeprefix("/StrangeUtility/apps/paperwork/")) or "index.html"
+            elif u.hostname == "aksharghatole.github.io" and u.path.startswith("/StrangeUtility/apps/blind/"):
+                base = ROOT / "apps/blind"
+                relative = unquote(u.path.removeprefix("/StrangeUtility/apps/blind/")) or "index.html"
             elif u.hostname == "devicebridge-4ncq.onrender.com":
                 base = ROOT / "apps/devicebridge/public"
                 relative = unquote(u.path.lstrip("/")) or "index.html"
@@ -66,6 +69,24 @@ def main():
         expect(other.locator("#paperworkHandoff")).to_be_hidden()
         assert other.evaluate("queued.length") == 0
         assert all(method == "GET" for method,_,_ in requests), requests
+        blind = context.new_page()
+        blind.goto("https://aksharghatole.github.io/StrangeUtility/apps/blind/")
+        blind.locator("#manualHex").fill("#ABCDEF")
+        blind.locator("#lookup").click()
+        blind.locator("#save").click()
+        blind.locator("#paletteTransfer summary").click()
+        with blind.expect_popup() as opened:
+            blind.locator("#sharePalette").click()
+        palette = opened.value
+        expect(palette.locator("#handoffTitle")).to_have_text("Palette from Blind")
+        expect(palette.locator("#acceptHandoff")).to_be_enabled(timeout=90000)
+        expect(blind.locator("#backupStatus")).to_contain_text("Palette ready for review")
+        assert palette.evaluate("queued.length") == 0
+        palette.locator("#acceptHandoff").click()
+        data = palette.evaluate("async () => JSON.parse(await queued[0].text())")
+        assert data["format"] == "colour-lens-palette" and data["colours"][0]["hex"] == "#ABCDEF"
+        assert palette.evaluate("queued[0].name") == "blind-palette.json"
+        assert not any(path.startswith("/api/") for _,_,path in requests), requests
         browser.close()
         print("Paperwork-to-DeviceBridge local PDF handoff and explicit queue approval passed.")
 

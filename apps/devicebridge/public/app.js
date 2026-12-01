@@ -374,23 +374,32 @@ if(m.type==='ack'&&t?.id===m.id&&t.phase==='ack'){clearTimeout(t.timer);finish(t
 if(m.type==='cancel'){if(r?.id===m.id){abortReceive(p,r,'Cancelled by sender',false);}if(t?.id===m.id){clearTimeout(t.timer);failedSend(t,'Cancelled by recipient');p.sending=null;updateButtons();}}
 }
 
-// Explicit one-shot Paperwork handoff; no transfer credentials or file data in URLs.
+// Explicit one-shot product handoffs; no transfer credentials or file data in URLs.
 (function initPaperworkHandoff(){
- const origin='https://aksharghatole.github.io',id=/^#paperwork-share=([0-9a-f-]{36})$/i.exec(location.hash)?.[1],source=window.opener;
+ const origin='https://aksharghatole.github.io',match=/^#(paperwork|blind)-share=([0-9a-f-]{36})$/i.exec(location.hash),kind=match?.[1].toLowerCase(),id=match?.[2],source=window.opener;
  if(!id||!source)return;
  history.replaceState(null,'',location.pathname+location.search);
  const panel=$('paperworkHandoff'),label=$('handoffStatus'),accept=$('acceptHandoff');let pending=null,finished=false;
- panel.hidden=false;
+ const palette=kind==='blind',fileLabel=palette?'Palette':'PDF';
+ $('handoffTitle').textContent=palette?'Palette from Blind':'PDF from Paperwork';label.textContent='Waiting for '+(palette?'a palette from Blind':'a PDF from Paperwork')+'…';accept.textContent='Add '+fileLabel+' to send queue';panel.hidden=false;
  const clear=()=>{finished=true;pending=null;accept.disabled=true;panel.hidden=true;window.removeEventListener('message',receivePDF);clearTimeout(timeout);try{window.opener=null}catch{}};
  const reply=type=>{try{source.postMessage({type,id},origin)}catch{}};
  function receivePDF(e){
-  if(finished||pending||e.origin!==origin||e.source!==source||e.data?.type!=='strangeutility:pdf'||e.data.id!==id)return;
+  if(finished||pending||e.origin!==origin||e.source!==source||e.data?.type!==(palette?'strangeutility:palette':'strangeutility:pdf')||e.data.id!==id)return;
   const {bytes,name}=e.data;
-  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<5||bytes.byteLength>64*1024*1024||typeof name!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,110}\.pdf$/i.test(name)||new TextDecoder().decode(new Uint8Array(bytes,0,5))!=='%PDF-'){reply('strangeutility:rejected');clear();notice('Invalid PDF handoff.');return}
-  pending=new File([bytes],name,{type:'application/pdf'});label.textContent=name+' · '+fmt(pending.size)+' · review before adding to queue.';accept.disabled=false;clearTimeout(timeout);reply('strangeutility:received');window.removeEventListener('message',receivePDF);try{window.opener=null}catch{}
+  let valid=false;
+  if(palette){
+   try{
+    if(!(bytes instanceof ArrayBuffer)||!bytes.byteLength||bytes.byteLength>4000000||name!=='blind-palette.json')throw Error('Invalid palette file');
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes),data=JSON.parse(text);
+    valid=text.length<=1000000&&data?.format==='colour-lens-palette'&&data.version===1&&Array.isArray(data.colours)&&data.colours.length>0&&data.colours.length<=5000&&data.colours.every(v=>v&&typeof v.hex==='string'&&/^#[0-9a-f]{6}$/i.test(v.hex)&&typeof v.name==='string'&&v.name.trim()&&v.name.length<=200&&!/[\x00-\x1f\x7f]/.test(v.name)&&(v.date===undefined||v.date===''||typeof v.date==='string'&&v.date.length<=40&&/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z)?$/.test(v.date)&&Number.isFinite(Date.parse(v.date))));
+   }catch{}
+  }else valid=bytes instanceof ArrayBuffer&&bytes.byteLength>=5&&bytes.byteLength<=64*1024*1024&&typeof name==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,110}\.pdf$/i.test(name)&&new TextDecoder().decode(new Uint8Array(bytes,0,5))==='%PDF-';
+  if(!valid){reply('strangeutility:rejected');clear();notice('Invalid '+fileLabel+' handoff.');return}
+  pending=new File([bytes],name,{type:palette?'application/json':'application/pdf'});label.textContent=name+' · '+fmt(pending.size)+' · review before adding to queue.';accept.disabled=false;clearTimeout(timeout);reply('strangeutility:received');window.removeEventListener('message',receivePDF);try{window.opener=null}catch{}
  }
- accept.onclick=()=>{if(!pending||finished)return;const file=pending;clear();addFiles([file]);notice('PDF added to send queue. Create or join a room, then explicitly send it.');if(session)selectView('sendPanel',true)};
- $('discardHandoff').onclick=()=>{reply('strangeutility:rejected');clear();notice('PDF handoff discarded.')};
- const timeout=setTimeout(()=>{if(!pending){clear();notice('Paperwork handoff expired. Open it again from Paperwork.')}},95000);
+ accept.onclick=()=>{if(!pending||finished)return;const file=pending;clear();addFiles([file]);notice(fileLabel+' added to send queue. Create or join a room, then explicitly send it.');if(session)selectView('sendPanel',true)};
+ $('discardHandoff').onclick=()=>{reply('strangeutility:rejected');clear();notice(fileLabel+' handoff discarded.')};
+ const timeout=setTimeout(()=>{if(!pending){clear();notice('Handoff expired. Open it again from the source app.')}},95000);
  window.addEventListener('message',receivePDF);reply('strangeutility:ready');
 })();
