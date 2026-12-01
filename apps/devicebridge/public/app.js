@@ -402,7 +402,7 @@ if(m.type==='offer'){if(typeof m.id!=='string'||!/^[0-9a-f]{24}$/.test(m.id)||ty
 let t=p.sending,r=p.receiving;if(m.type==='accept'&&t?.id===m.id&&t.phase==='offer'){t.integrity=m.integrity==='crc32';t.canPause=m.pause===true;t.disk=m.disk===true;t.sha256=m.sha256===true&&!t.disk&&t.integrity&&supportsTransferSHA(t.f.size);t.canRecover=m.recover===true&&!t.disk;t.offset=m.offset??0;t.prefix=m.prefix;t.crc=0xffffffff;if(!Number.isSafeInteger(t.offset)||t.offset<0||t.offset>t.f.size||(t.offset&&(!t.canRecover||!t.integrity||typeof t.prefix!=='string'||!/^[0-9a-f]{8}$/.test(t.prefix)))){cancel(p,t,'Invalid recovery offset');return;}t.sent=t.offset;t.written=0;if(t.f.size>MAX&&!t.disk){cancel(p,t,'Recipient must save large files directly to disk');return;}stream(p,t);return;}if(m.type==='written'&&t?.id===m.id&&t.disk&&Number.isSafeInteger(m.bytes)&&m.bytes>=t.written&&m.bytes<=t.sent){t.written=m.bytes;return;}if(m.type==='reject'&&t?.id===m.id){clearTimeout(t.timer);failedSend(t,'Declined or recipient busy');p.sending=null;updateButtons();return;}
 if((m.type==='pause'||m.type==='resume')&&r?.id===m.id&&r.accepted&&r.canPause){r.paused=m.type==='pause';r.a.status.textContent=r.paused?'Paused by sender':'Receiving…';armReceive(p,r,r.paused?610000:120000);return;}
 if(m.type==='end'&&r?.id===m.id&&r.accepted&&!r.verifying){clearTimeout(r.timer);if(r.bytes!==r.size){abortReceive(p,r,'Incomplete file');return;}if(r.integrity&&m.crc!==crcHex(r.crc)){abortReceive(p,r,'Integrity check failed');return;}if(r.writer){r.writeChain.then(async()=>{if(r.aborted||p.receiving!==r)return;if(r.written!==r.size){abortReceive(p,r,'Incomplete disk write');return;}await r.writer.close();if(r.aborted||p.receiving!==r)return;finish(r.a,'Saved to disk · '+fmt(r.size)+' · CRC32 verified');progress(r.a,r.size,r.size);recordFile(r.name,r.size,'Received');p.receiving=null;send(p,{type:'ack',id:m.id});}).catch(e=>abortReceive(p,r,'Unable to finalize file: '+e.message));return;}const fileBlob=new Blob(r.chunks,{type:'application/octet-stream'});
- const publish=()=>{if(p.receiving!==r||r.aborted)return;r.a.url=URL.createObjectURL(fileBlob);r.a.fileBlob=fileBlob;r.a.fileName=r.name;updateBatch();memoryUI();finish(r.a,'Received · '+fmt(r.size)+(r.integrity?' · CRC32 verified':'')+(r.sha256?' · SHA-256 verified':''));progress(r.a,r.size,r.size);r.a.actions.append(btn('Download',()=>{let a=el('a');a.href=r.a.url;a.download=r.name.replace(/[\\/]/g,'_');document.body.append(a);a.click();a.remove();},'primary'));if(fileBlob.size<=INTEGRITY_MAX)r.a.actions.append(btn('Check SHA-256',()=>{if(!r.a.fileBlob)return;checkIntegrity(r.a.fileBlob,r.name);$('integrityPanel').scrollIntoView({block:'start'});}));addPreview(r.a,r.name,fileBlob);recordFile(r.name,r.size,'Received');r.chunks=[];p.receiving=null;send(p,{type:'ack',id:m.id,...(r.sha256?{sha256:m.sha256}:{})});};
+ const publish=()=>{if(p.receiving!==r||r.aborted)return;r.a.url=URL.createObjectURL(fileBlob);r.a.fileBlob=fileBlob;r.a.fileName=r.name;updateBatch();memoryUI();finish(r.a,'Received · '+fmt(r.size)+(r.integrity?' · CRC32 verified':'')+(r.sha256?' · SHA-256 verified':''));progress(r.a,r.size,r.size);r.a.actions.append(btn('Download',()=>{let a=el('a');a.href=r.a.url;a.download=r.name.replace(/[\\/]/g,'_');document.body.append(a);a.click();a.remove();},'primary'));if(fileBlob.size<=INTEGRITY_MAX)r.a.actions.append(btn('Check SHA-256',()=>{if(!r.a.fileBlob)return;checkIntegrity(r.a.fileBlob,r.name);$('integrityPanel').scrollIntoView({block:'start'});}));addPreview(r.a,r.name,fileBlob);addPaperworkAction(r.a);recordFile(r.name,r.size,'Received');r.chunks=[];p.receiving=null;send(p,{type:'ack',id:m.id,...(r.sha256?{sha256:m.sha256}:{})});};
  if(r.sha256){
   if(!validSHA(m.sha256)){abortReceive(p,r,'Missing or invalid SHA-256 digest');return;}
   r.verifying=true;r.a.status.textContent='Verifying SHA-256…';armReceive(p,r,60000);
@@ -442,3 +442,37 @@ if(m.type==='cancel'){if(r?.id===m.id){abortReceive(p,r,'Cancelled by sender',fa
  const timeout=setTimeout(()=>{if(!pending){clear();notice('Handoff expired. Open it again from the source app.')}},95000);
  window.addEventListener('message',receivePDF);reply('strangeutility:ready');
 })();
+
+// Reverse handoff from a completed, retained PDF. No upload or credentials in the URL.
+const PAPERWORK_URL='https://aksharghatole.github.io/StrangeUtility/apps/paperwork/',PAPERWORK_TARGET=new URL(PAPERWORK_URL).origin;
+let outgoingPDF=null;
+function finishOutgoingPDF(job,message){
+ if(outgoingPDF!==job)return;clearTimeout(job.timer);outgoingPDF=null;job.bytes=null;notice(message)
+}
+function sendOutgoingPDF(job){
+ if(outgoingPDF!==job||!job.ready||!job.bytes||job.sent)return;
+ if(job.activity.fileBlob!==job.blob){finishOutgoingPDF(job,'Received file was cleared.');return}
+ try{const bytes=job.bytes;job.bytes=null;job.sent=true;job.popup.postMessage({type:'strangeutility:open-pdf',id:job.id,name:job.name,bytes},PAPERWORK_TARGET,[bytes]);notice('PDF ready for review in Paperwork when acknowledged.')}
+ catch(e){finishOutgoingPDF(job,'Could not hand off PDF. Download it instead.')}
+}
+function addPaperworkAction(activity){
+ if(location.origin!=='https://devicebridge-4ncq.onrender.com'||!activity.fileBlob||activity.fileBlob.size>INTEGRITY_MAX||!(/\.pdf$/i.test(activity.fileName||'')))return;
+ activity.actions.append(btn('Open in Paperwork',()=>openReceivedPDF(activity)));
+}
+async function openReceivedPDF(activity){
+ const blob=activity.fileBlob;if(!blob||blob.size<5||blob.size>INTEGRITY_MAX||!globalThis.crypto?.randomUUID||location.origin!=='https://devicebridge-4ncq.onrender.com')return;
+ if(outgoingPDF)finishOutgoingPDF(outgoingPDF,'Previous PDF handoff cancelled.');
+ const id=crypto.randomUUID(),popup=window.open(PAPERWORK_URL+'#devicebridge-open='+id,'_blank');
+ if(!popup){notice('Allow popups or download the PDF instead.');return}
+ const name=(activity.fileName.replace(/\.pdf$/i,'').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,100).replace(/^[^a-zA-Z0-9]+/,'').trim()||'received')+'.pdf';
+ const job={id,popup,name,activity,blob,bytes:null,ready:false,sent:false,timer:null};outgoingPDF=job;
+ job.timer=setTimeout(()=>finishOutgoingPDF(job,'Paperwork did not acknowledge. Download the PDF instead.'),90000);
+ try{const bytes=await blob.arrayBuffer();if(outgoingPDF!==job)return;if(new TextDecoder().decode(new Uint8Array(bytes,0,5))!=='%PDF-')throw Error('Received file does not have a PDF header.');job.bytes=bytes;sendOutgoingPDF(job)}
+ catch(e){finishOutgoingPDF(job,e.message)}
+}
+window.addEventListener('message',e=>{
+ const job=outgoingPDF;if(!job||e.origin!==PAPERWORK_TARGET||e.source!==job.popup||e.data?.id!==job.id)return;
+ if(e.data.type==='strangeutility:open-ready'&&!job.sent){job.ready=true;sendOutgoingPDF(job)}
+ else if(e.data.type==='strangeutility:open-received'&&job.sent)finishOutgoingPDF(job,'PDF received for review. Confirm opening in Paperwork.');
+ else if(e.data.type==='strangeutility:open-rejected')finishOutgoingPDF(job,'PDF handoff declined. Download the file if needed.');
+});

@@ -98,6 +98,34 @@ def main():
         assert data["format"] == "colour-lens-palette" and data["colours"][0]["hex"] == "#ABCDEF"
         assert palette.evaluate("queued[0].name") == "blind-palette.json"
         assert not any(path.startswith("/api/") for _,_,path in requests), requests
+        # Exercise the reverse handoff with a retained received-file fixture.
+        # Actual WebRTC transfer/verification is covered by the DeviceBridge browser suite.
+        receiver.evaluate("""async () => {
+          document.querySelector('#workspace').hidden=false;document.querySelector('#welcome').hidden=true;
+          const file=queued[0], a=activity(file.name,'Received fixture');
+          a.fileBlob=file;a.fileName=file.name;finish(a,'Received');
+          addPaperworkAction(a);
+        }""")
+        with receiver.expect_popup() as opened:
+            receiver.get_by_role("button", name="Open in Paperwork", exact=True).click()
+        editor=opened.value
+        expect(editor.locator("#receivedPDFStatus")).to_contain_text("paperwork-selected.pdf",timeout=90000)
+        expect(editor.locator("#count")).to_have_text("0")
+        editor.locator("#openReceivedPDF").click()
+        expect(editor.locator("#receivedPDFDialog")).to_be_hidden(timeout=60000)
+        expect(editor.locator("#count")).to_have_text("1")
+        with editor.expect_download(timeout=60000) as downloaded:
+            editor.locator("#export").click()
+        from pypdf import PdfReader
+        assert "Share test document" in PdfReader(downloaded.value.path()).pages[0].extract_text()
+        with receiver.expect_popup() as opened:
+            receiver.get_by_role("button", name="Open in Paperwork", exact=True).click()
+        discarded=opened.value
+        expect(discarded.locator("#openReceivedPDF")).to_be_enabled(timeout=90000)
+        discarded.locator("#discardReceivedPDF").click()
+        expect(discarded.locator("#receivedPDFDialog")).to_be_hidden()
+        expect(discarded.locator("#count")).to_have_text("0")
+        assert not any(path.startswith("/api/") for _,_,path in requests), requests
         # Use synthetic responses for UI tests; real conversion and CORS are tested by the backend suite.
         page.locator("#documentTools").click()
         page.locator("#convertWord").click()
