@@ -20,6 +20,7 @@ def main():
         browser = p.chromium.launch()
         context = browser.new_context(service_workers="block", accept_downloads=True)
         context.on('page', lambda tab: tab.on('pageerror', lambda error: print('HANDOFF PAGE ERROR:', error, flush=True)))
+        context.add_init_script("window.handoffInitial = {url: location.href, opener: !!window.opener};")
         requests = []
         conversion = {"supported": False, "posts": 0, "valid": True}
         def serve(route):
@@ -110,9 +111,14 @@ def main():
         with receiver.expect_popup() as opened:
             receiver.get_by_role("button", name="Open in Paperwork", exact=True).click()
         editor=opened.value
-        expect(editor.locator("#receivedPDFDialog")).to_be_visible(timeout=30000)
+        try:
+            expect(editor.locator("#receivedPDFDialog")).to_be_visible(timeout=30000)
+        except AssertionError:
+            print("REVERSE HANDOFF DIAGNOSTICS", editor.url, editor.evaluate("window.handoffInitial"), editor.locator("#status").inner_text(), receiver.evaluate("outgoingPDF && {id:outgoingPDF.id, ready:outgoingPDF.ready, sent:outgoingPDF.sent, closed:outgoingPDF.popup.closed}"), flush=True)
+            raise
         assert editor.evaluate("new URL(location.href).searchParams.has('devicebridge-open')") is False
         expect(editor.locator("#receivedPDFStatus")).to_contain_text("paperwork-selected.pdf",timeout=90000)
+        expect(editor.locator("#openReceivedPDF")).to_be_enabled(timeout=30000)
         expect(editor.locator("#count")).to_have_text("0")
         editor.locator("#openReceivedPDF").click()
         expect(editor.locator("#receivedPDFDialog")).to_be_hidden(timeout=60000)
