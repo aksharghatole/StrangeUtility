@@ -24,10 +24,10 @@ $('installHelp').onclick=()=>notice('To install, use your browser menu: Add to H
 function networkState(){$('offlineBanner').hidden=navigator.onLine;}
 window.addEventListener('online',networkState);window.addEventListener('offline',networkState);networkState();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-let zipBusy=false;
-function updateBatch(){const n=Array.from(activities).filter(a=>a.fileBlob).length;$('downloadZip').disabled=zipBusy||n<1;$('downloadZip').textContent='Download ZIP'+(n?' ('+n+')':'');}
+let zipBusy=false,renameZipReady=false;
+function updateBatch(){if(renameZipReady)updateRenameZipButtons();const n=Array.from(activities).filter(a=>a.fileBlob).length;$('downloadZip').disabled=zipBusy||n<1;$('downloadZip').textContent='Download ZIP'+(n?' ('+n+')':'');}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
-async function makeArchive(entries,onProgress){if(!window.DeviceBridgeZip)throw Error('ZIP tools unavailable. Reload the page.');return DeviceBridgeZip.makeZip(entries,onProgress);}
+async function makeArchive(entries,onProgress,options){if(!window.DeviceBridgeZip)throw Error('ZIP tools unavailable. Reload the page.');return DeviceBridgeZip.makeZip(entries,onProgress,options);}
 $('downloadZip').onclick=async()=>{if(zipBusy)return;const entries=Array.from(activities).filter(a=>a.fileBlob).map(a=>({name:a.fileName,blob:a.fileBlob}));if(!entries.length)return;zipBusy=true;updateBatch();try{const archive=await makeArchive(entries,(n,total)=>{$('downloadZip').textContent='Packing '+n+'/'+total;});downloadBlob(archive,'DeviceBridge-received.zip');notice('ZIP ready');}catch(e){notice(e.message);}finally{zipBusy=false;updateBatch();}};
 $('folder').onchange=async e=>{const files=Array.from(e.target.files);e.target.value='';if(!files.length||zipBusy)return;const activeSession=session;zipBusy=true;$('folder').disabled=true;updateBatch();try{const archive=await makeArchive(files.map(f=>({name:f.webkitRelativePath||f.name,blob:f})),(n,total)=>{$('folderStatus').textContent='Packing folder '+n+'/'+total;});if(session!==activeSession)return;const root=(files[0].webkitRelativePath||'folder').split('/')[0];addFiles([new File([archive],root+'.zip',{type:'application/zip'})]);notice('Folder packed. Select Send selected files.');}catch(e){notice(e.message);}finally{zipBusy=false;$('folder').disabled=false;$('folderStatus').textContent='';updateBatch();}};
 // Room-only shared notes: Lamport revision + author tie-break; no persistent storage.
@@ -278,7 +278,7 @@ function openEvents(credentials){
 
 async function join(create){if(busy||session)return;if(!navigator.onLine){notice('Connect to the internet to create or join a room.');return;}busy=true;$('create').disabled=true;strictPairing=$('strictPairing').checked;try{if(!window.RTCPeerConnection)throw Error('WebRTC not supported');let name=$('name').value.trim()||defaultName;localStorage.setItem('bridge-name',name);config=await fetch('/api/config').then(r=>r.json());session=await api(create?'create':'join',{name,code:$('roomInput').value});$('welcome').hidden=true;$('workspace').hidden=false;selectView('all');$('roomCode').textContent=session.code.slice(0,5)+'-'+session.code.slice(5);$('qr').src='/api/qr?invite='+encodeURIComponent(invite());events=openEvents(session);}catch(e){notice(e.message);}finally{busy=false;$('create').disabled=false;}}
 $('create').onclick=()=>join(true);$('joinForm').onsubmit=e=>{e.preventDefault();join(false);};$('copyInvite').onclick=()=>copy(invite());
-$('leave').onclick=()=>{if(!session)return;api('leave',creds()).catch(()=>{});events.close();for(let p of peers.values())closePeer(p);peers.clear();names.clear();session=null;resetRoomTools();for(let a of activities)dispose(a);activities.clear();updateBatch();$('activity').replaceChildren(el('p','empty','No transfers yet.'));queued=[];for(const id of renameInputs){if(id==='renameNumbered')$(id).checked=false;else $(id).value=id==='renameStart'?'1':'';}$('renamePanel').open=false;$('message').value='';$('activitySearch').value='';unread=0;selectView('all');memoryUI();renderQueue();$('workspace').hidden=true;$('welcome').hidden=false;$('roomInput').value='';history.replaceState(null,'',location.pathname);};
+$('leave').onclick=()=>{if(!session)return;api('leave',creds()).catch(()=>{});events.close();for(let p of peers.values())closePeer(p);peers.clear();names.clear();session=null;resetRoomTools();for(let a of activities)dispose(a);activities.clear();updateBatch();$('activity').replaceChildren(el('p','empty','No transfers yet.'));queued=[];for(const id of renameInputs){if(id==='renameNumbered')$(id).checked=false;else $(id).value=id==='renameStart'?'1':'';}$('renamePanel').open=false;$('renameZipName').value='DeviceBridge-files.zip';$('message').value='';$('activitySearch').value='';unread=0;selectView('all');memoryUI();renderQueue();$('workspace').hidden=true;$('welcome').hidden=false;$('roomInput').value='';history.replaceState(null,'',location.pathname);};
 window.addEventListener('pagehide',()=>{if(screen)stopScreen(screen,'Page closed');if(session)navigator.sendBeacon('/api/leave',new Blob([JSON.stringify(creds())],{type:'application/json'}));});
 function signal(p,kind,data){return session?api('signal',{...creds(),to:p.id,kind,data}):Promise.resolve();}
 function ensure(id){if(peers.has(id))return peers.get(id);let pc=new RTCPeerConnection(config),p={id,pc,dc:null,ice:[],chain:Promise.resolve(),sending:null,receiving:null,closed:false};peers.set(id,p);pc.onicecandidate=e=>{if(e.candidate)signal(p,'ice',e.candidate.toJSON()).catch(()=>{});};pc.onconnectionstatechange=()=>{renderDevices();if(['failed','closed'].includes(pc.connectionState)){fail(p,'Connection lost');scheduleRetry(p);}};pc.ondatachannel=e=>attach(p,e.channel);return p;}
@@ -292,9 +292,9 @@ const chosen=()=>peers.get($('recipient').value);
 function updateButtons(){screenUI();watchUI();let p=chosen(),ready=usable(p);$('sendFiles').disabled=!ready||!queued.length||!!p.sending;$('sendText').disabled=!ready||!$('message').value.trim();}
 $('recipient').onchange=updateButtons;$('message').oninput=updateButtons;
 function addFiles(files){for(let f of files){if(f.size>DISK_MAX){notice(f.name+' exceeds 1 GiB');continue;}queued.push(f);if(f.size>MAX)notice('Large file: recipient must support direct saving to disk.');}renderQueue();}
-const originalNames=new WeakMap();let renameRows=[],renameSnapshot=[];
+const originalNames=new WeakMap();let renameRows=[],renameSnapshot=[],renameGeneration=0;
 function invalidateRename(){
- renameRows=[];renameSnapshot=[];$('renameResults').replaceChildren();$('applyRename').disabled=true;$('exportRename').disabled=true;$('previewRename').disabled=!queued.length;$('restoreRename').disabled=!queued.some(f=>originalNames.has(f));$('renameStatus').textContent=queued.length?'Preview required after queue or rule changes.':'Select files to begin.';
+ renameGeneration++;renameRows=[];renameSnapshot=[];$('renameZipStatus').textContent='';updateRenameZipButtons();$('renameResults').replaceChildren();$('applyRename').disabled=true;$('exportRename').disabled=true;$('previewRename').disabled=!queued.length;$('restoreRename').disabled=!queued.some(f=>originalNames.has(f));$('renameStatus').textContent=queued.length?'Preview required after queue or rule changes.':'Select files to begin.';
 }
 const renameInputs=['renameFind','renameReplace','renamePrefix','renameSuffix','renameNumbered','renameStart'];
 for(const id of renameInputs)$(id).addEventListener('input',invalidateRename);
@@ -308,7 +308,7 @@ $('previewRename').onclick=()=>{
   $('renameStatus').textContent=renameRows.length+' files · '+changes+' changes · '+errors+' errors';
   const fragment=document.createDocumentFragment();
   for(const r of renameRows){const row=el('div','rename-row');row.append(el('strong','',r.original),el('span','',r.target||'—'));if(r.error)row.append(el('small','',r.error));fragment.append(row)}
-  $('renameResults').append(fragment);$('applyRename').disabled=errors>0||changes===0;$('exportRename').disabled=errors>0;
+  $('renameResults').append(fragment);$('applyRename').disabled=errors>0||changes===0;$('exportRename').disabled=errors>0;updateRenameZipButtons();
  }catch(e){$('renameStatus').textContent=e.message}
 };
 $('applyRename').onclick=()=>{
@@ -320,6 +320,35 @@ $('applyRename').onclick=()=>{
  }catch(e){$('renameStatus').textContent='Could not apply names: '+e.message}
 };
 $('exportRename').onclick=()=>{if(!renameCurrent())return;downloadBlob(new Blob([DeviceBridgeRename.exportPlan(renameRows)],{type:'application/json'}),'rename-plan.json')};
+function updateRenameZipButtons(){
+ const valid=!zipBusy&&renameCurrent()&&renameRows.length<=2000&&queued.reduce((n,f)=>n+f.size,0)<=240*1024*1024;
+ let reason='';
+ if(valid)try{DeviceBridgeZip.validateExactNames(renameRows.map(r=>r.target));archiveName()}catch(e){reason=e.message}
+ $('downloadRenameZip').disabled=$('queueRenameZip').disabled=!valid||!!reason;
+ if(reason)$('renameZipStatus').textContent=reason;
+}
+function archiveName(){
+ let name=$('renameZipName').value.trim();if(!/\.zip$/i.test(name))name+='.zip';
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,99}\.zip$/i.test(name)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name))throw Error('Choose a valid ZIP filename (letters, numbers, spaces, dots, underscores or hyphens).');
+ return name;
+}
+$('renameZipName').oninput=()=>{$('renameZipStatus').textContent='';updateRenameZipButtons()};
+async function packRenamedQueue(replaceQueue){
+ if(zipBusy||!renameCurrent())return;
+ const generation=renameGeneration,activeSession=session,snapshot=queued.slice(),targets=renameRows.map(r=>r.target);
+ let name;try{name=archiveName();DeviceBridgeZip.validateExactNames(targets)}catch(e){$('renameZipStatus').textContent=e.message;return}
+ if(replaceQueue&&!confirm('Replace the outgoing queue with one ZIP archive? Original files on your device are unchanged.'))return;
+ zipBusy=true;updateBatch();$('renameZipStatus').textContent='Preparing ZIP…';
+ try{
+  const archive=await makeArchive(snapshot.map((blob,i)=>({name:targets[i],blob})),(n,total)=>{$('renameZipStatus').textContent='Packing '+n+'/'+total},{exactNames:true});
+  if(session!==activeSession||renameGeneration!==generation||snapshot.length!==queued.length||!snapshot.every((f,i)=>f===queued[i])||archiveName()!==name){$('renameZipStatus').textContent='Queue or preview changed. ZIP cancelled; nothing replaced or downloaded.';return}
+  if(replaceQueue){queued=[new File([archive],name,{type:'application/zip'})];renderQueue();$('renameZipStatus').textContent='ZIP added to the send queue. Press Send selected files when ready.'}
+  else{downloadBlob(archive,name);$('renameZipStatus').textContent='ZIP downloaded. Queue unchanged.'}
+ }catch(e){$('renameZipStatus').textContent='ZIP failed: '+e.message}
+ finally{zipBusy=false;updateBatch()}
+}
+$('downloadRenameZip').onclick=()=>packRenamedQueue(false);
+$('queueRenameZip').onclick=()=>packRenamedQueue(true);renameZipReady=true;
 $('restoreRename').onclick=()=>{queued=queued.map(f=>originalNames.get(f)||f);renderQueue();$('renameStatus').textContent='Original filenames restored in the queue.'};
 function renderQueue(){invalidateRename();$('queueCount').textContent=queued.length?queued.length+' selected · '+fmt(queued.reduce((n,f)=>n+f.size,0)):'No files selected';$('clearQueue').disabled=!queued.length;$('queue').replaceChildren();queued.forEach((f,i)=>{let row=el('div','queued');row.append(el('span','',f.name+' · '+fmt(f.size)),btn('Remove',()=>{queued.splice(i,1);renderQueue();},'ghost'));$('queue').append(row);});updateButtons();}
 $('camera').onchange=e=>{addFiles(e.target.files);e.target.value='';};

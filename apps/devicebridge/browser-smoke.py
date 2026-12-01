@@ -142,6 +142,33 @@ try:
    assert z.testzip() is None
    assert z.read('test.bin')==payload
    assert z.read('preview.png')==png
+  # BatchRename preview feeds exact ZIP entry names without touching source bytes.
+  a.set_input_files('#files',[{'name':'one.txt','mimeType':'text/plain','buffer':b'first'},{'name':'two.txt','mimeType':'text/plain','buffer':b'second'}])
+  if not a.locator('#renamePanel').evaluate('el => el.open'): a.locator('#renamePanel summary').click()
+  a.fill('#renameFind',''); a.fill('#renameReplace',''); a.fill('#renamePrefix','ready-')
+  a.fill('#renameZipName','documents.zip')
+  a.click('#previewRename')
+  expect(a.locator('#queueRenameZip')).to_be_enabled()
+  a.fill('#renamePrefix','changed-'); expect(a.locator('#queueRenameZip')).to_be_disabled()
+  a.fill('#renamePrefix','ready-'); a.click('#previewRename')
+  with a.expect_download() as local_zip: a.click('#downloadRenameZip')
+  with ZipFile(local_zip.value.path()) as z:
+   assert z.testzip() is None
+   assert z.namelist()==['ready-one.txt','ready-two.txt']
+   assert z.read('ready-one.txt')==b'first' and z.read('ready-two.txt')==b'second'
+  expect(a.locator('#queueCount')).to_contain_text('2 selected')
+  a.once('dialog',lambda d:d.dismiss()); a.click('#queueRenameZip')
+  expect(a.locator('#queueCount')).to_contain_text('2 selected')
+  a.once('dialog',lambda d:d.accept()); a.click('#queueRenameZip')
+  expect(a.locator('#queue')).to_contain_text('documents.zip')
+  expect(a.locator('#queueCount')).to_contain_text('1 selected')
+  a.click('#sendFiles'); b.get_by_role('button',name='Accept',exact=True).click()
+  packed=b.locator('#activity .item').filter(has_text='documents.zip')
+  expect(packed).to_contain_text('SHA-256 verified',timeout=30000)
+  with b.expect_download() as zipped: packed.get_by_role('button',name='Download',exact=True).click()
+  with ZipFile(zipped.value.path()) as z:
+   assert z.testzip() is None and z.namelist()==['ready-one.txt','ready-two.txt']
+   assert z.read('ready-one.txt')==b'first' and z.read('ready-two.txt')==b'second'
   import tempfile
   with tempfile.TemporaryDirectory() as temp:
    folder=Path(temp)/'sample-folder'; folder.mkdir(); (folder/'hello.txt').write_text('hello'); (folder/'nested').mkdir(); (folder/'nested'/'world.txt').write_text('world')

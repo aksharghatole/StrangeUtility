@@ -6,10 +6,18 @@
  function safeName(name){return String(name||'file').replace(/\\/g,'/').split('/').filter(p=>p&&p!=='.'&&p!=='..').map(p=>p.replace(/[\u0000-\u001f\u007f:]/g,'_').slice(0,200)).join('/')||'file';}
  async function crc(blob){let c=0xffffffff;for(let i=0;i<blob.size;i+=1048576){const b=new Uint8Array(await blob.slice(i,i+1048576).arrayBuffer());for(const n of b)c=table[(c^n)&255]^(c>>>8);}return (c^0xffffffff)>>>0;}
  function header(n){const bytes=new Uint8Array(n),d=new DataView(bytes.buffer);return {bytes,u16:(p,v)=>d.setUint16(p,v,true),u32:(p,v)=>d.setUint32(p,v,true)};}
- async function makeZip(entries,onProgress=()=>{}){
+ function validateExactNames(names){
+  const used=new Set();
+  for(const name of names){
+   if(typeof name!=='string'||!name||name!==safeName(name)||/[<>:"/\\|?*\u0000-\u001f\u007f]/.test(name)||/[. ]$/.test(name)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name))throw Error('ZIP entry name is invalid or exceeds 200 characters: '+String(name).slice(0,80));
+   const key=name.normalize('NFC').toLowerCase();if(used.has(key))throw Error('Duplicate ZIP entry name: '+name);used.add(key);
+  }
+ }
+ async function makeZip(entries,onProgress=()=>{},options={}){
   if(!Array.isArray(entries)||!entries.length||entries.length>COUNT)throw Error('Select 1–2,000 files.');
   if(entries.some(e=>!(e.blob instanceof Blob)))throw Error('Invalid archive input.');
   if(entries.reduce((n,e)=>n+e.blob.size,0)>CAP)throw Error('ZIP batch limit is 240 MiB.');
+  if(options.exactNames)validateExactNames(entries.map(e=>e.name));
   const local=[],central=[],used=new Set();let offset=0,centralSize=0;
   for(let i=0;i<entries.length;i++){
    const {blob}=entries[i],base=safeName(entries[i].name);let name=base,k=2;
@@ -25,5 +33,5 @@
   const end=header(22);end.u32(0,0x06054b50);end.u16(8,entries.length);end.u16(10,entries.length);end.u32(12,centralSize);end.u32(16,offset);
   return new Blob([...local,...central,end.bytes],{type:'application/zip'});
  }
- if(typeof module!=='undefined'&&module.exports)module.exports={makeZip,safeName};else root.DeviceBridgeZip={makeZip};
+ if(typeof module!=='undefined'&&module.exports)module.exports={makeZip,safeName,validateExactNames};else root.DeviceBridgeZip={makeZip,validateExactNames};
 })(globalThis);
