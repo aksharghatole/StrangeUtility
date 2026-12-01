@@ -60,6 +60,16 @@ def main():
             import json
             data = json.loads(backup)
             assert data["version"] == 1 and len(data["colours"]) == 2
+            with page.expect_download() as json_download:
+                page.locator("#downloadPalette").click()
+            json_path = folder / "backup.json"
+            json_download.value.save_as(str(json_path))
+            assert json.loads(json_path.read_text()) == data
+            page.locator("#paletteImport").set_input_files(str(json_path))
+            expect(page.locator("#backupStatus")).to_contain_text("Loaded 2 colours for review")
+            expect(page.locator("#count")).to_have_text("(2)")
+            page.locator("#paletteImport").set_input_files({"name":"invalid.json","mimeType":"application/json","buffer":b"{}"})
+            expect(page.locator("#backupStatus")).to_contain_text("Existing colours unchanged")
             data["colours"].extend([
                 {"hex": "#00ff00", "name": "Duplicate"},
                 {"hex": "#abcdef", "name": "=Unsafe formula", "date": "2026-01-01"},
@@ -123,7 +133,7 @@ def main():
             expect(page.locator("#camera")).to_have_text("Open camera")
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             assert page.evaluate("navigator.serviceWorker.controller.scriptURL").endswith("/apps/blind/sw.js")
-            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v3'))")
+            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v4'))")
             context.set_offline(True)
             page.reload(wait_until="load")
             expect(page.locator("#count")).to_have_text("(3)")

@@ -22,3 +22,6 @@ Web preview at `apps/blind/`. Native Android source is retained and built by the
 
 ## Integrated contrast assistance
 The Text contrast checker incorporates ContrastField's contrast-repair algorithm. Enter two opaque six-digit sRGB colours or capture them from the current sampler; compare WCAG thresholds, preview text, swap colours, speak results, and apply a suggested foreground shade. This is a digital colour-pair check, not a medical assessment, physical calibration, or full accessibility audit. No new dependencies; shared Android/WebView and browser code. Browser and APK CI pending for this change.
+
+## Palette sharing with DeviceBridge
+In the browser, Back up or restore colours includes a JSON backup download, validated file selection for review, and on the official site, Share via DeviceBridge. Only saved colour names, HEX values and dates are shared. The receiving DeviceBridge tab requires explicit queue approval and peer sending; on the other device download the JSON and open it in Blind, then press Restore colours to merge. Native Android continues to use the existing clipboard backup path. The hosted DeviceBridge service must be migrated before direct sharing works in production.
