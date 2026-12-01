@@ -447,12 +447,12 @@ if(m.type==='cancel'){if(r?.id===m.id){abortReceive(p,r,'Cancelled by sender',fa
 const PAPERWORK_URL='https://aksharghatole.github.io/StrangeUtility/apps/paperwork/',PAPERWORK_TARGET=new URL(PAPERWORK_URL).origin;
 let outgoingPDF=null;
 function finishOutgoingPDF(job,message){
- if(outgoingPDF!==job)return;clearTimeout(job.timer);outgoingPDF=null;job.bytes=null;notice(message)
+ if(outgoingPDF!==job)return;clearTimeout(job.timer);clearInterval(job.probe);outgoingPDF=null;job.bytes=null;notice(message)
 }
 function sendOutgoingPDF(job){
  if(outgoingPDF!==job||!job.ready||!job.bytes||job.sent)return;
  if(job.activity.fileBlob!==job.blob){finishOutgoingPDF(job,'Received file was cleared.');return}
- try{const bytes=job.bytes;job.bytes=null;job.sent=true;job.popup.postMessage({type:'strangeutility:open-pdf',id:job.id,name:job.name,bytes},PAPERWORK_TARGET,[bytes]);notice('PDF ready for review in Paperwork when acknowledged.')}
+ try{const bytes=job.bytes;job.bytes=null;job.sent=true;clearInterval(job.probe);job.popup.postMessage({type:'strangeutility:open-pdf',id:job.id,name:job.name,bytes},PAPERWORK_TARGET,[bytes]);notice('PDF ready for review in Paperwork when acknowledged.')}
  catch(e){finishOutgoingPDF(job,'Could not hand off PDF. Download it instead.')}
 }
 function addPaperworkAction(activity){
@@ -462,11 +462,12 @@ function addPaperworkAction(activity){
 async function openReceivedPDF(activity){
  const blob=activity.fileBlob;if(!blob||blob.size<5||blob.size>INTEGRITY_MAX||!globalThis.crypto?.randomUUID||location.origin!=='https://devicebridge-4ncq.onrender.com')return;
  if(outgoingPDF)finishOutgoingPDF(outgoingPDF,'Previous PDF handoff cancelled.');
- const id=crypto.randomUUID(),popup=window.open(PAPERWORK_URL+'#devicebridge-open='+id,'_blank');
+ const id=crypto.randomUUID(),popup=window.open(PAPERWORK_URL+'?devicebridge-open='+encodeURIComponent(id),'_blank');
  if(!popup){notice('Allow popups or download the PDF instead.');return}
  const name=(activity.fileName.replace(/\.pdf$/i,'').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,100).replace(/^[^a-zA-Z0-9]+/,'').trim()||'received')+'.pdf';
  const job={id,popup,name,activity,blob,bytes:null,ready:false,sent:false,timer:null};outgoingPDF=job;
  job.timer=setTimeout(()=>finishOutgoingPDF(job,'Paperwork did not acknowledge. Download the PDF instead.'),90000);
+ job.probe=setInterval(()=>{if(outgoingPDF!==job||job.sent)return;try{if(job.popup.closed){finishOutgoingPDF(job,'Paperwork tab closed.');return}job.popup.postMessage({type:'strangeutility:open-probe',id:job.id},PAPERWORK_TARGET)}catch{}},750);
  try{const bytes=await blob.arrayBuffer();if(outgoingPDF!==job)return;if(new TextDecoder().decode(new Uint8Array(bytes,0,5))!=='%PDF-')throw Error('Received file does not have a PDF header.');job.bytes=bytes;sendOutgoingPDF(job)}
  catch(e){finishOutgoingPDF(job,e.message)}
 }
