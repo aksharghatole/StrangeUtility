@@ -20,9 +20,20 @@ def main():
         browser = p.chromium.launch()
         context = browser.new_context(service_workers="block", accept_downloads=True)
         requests = []
+        conversion = {"supported": False, "posts": 0, "valid": True}
         def serve(route):
             u = urlsplit(route.request.url)
             requests.append((route.request.method, u.hostname, u.path))
+            if u.hostname == "word-to-pdf-b4dr.onrender.com":
+                headers = {"access-control-allow-origin": "https://aksharghatole.github.io"}
+                if u.path == "/api/paperwork-capabilities":
+                    return route.fulfill(status=200 if conversion["supported"] else 404, headers=headers, json={"paperwork_direct_conversion": 1, "max_upload_bytes": 20971520})
+                if u.path == "/api/convert" and route.request.method == "OPTIONS":
+                    return route.fulfill(status=200, headers={**headers, "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type"})
+                if u.path == "/api/convert" and route.request.method == "POST":
+                    conversion["posts"] += 1
+                    return route.fulfill(status=200, headers=headers, content_type="application/pdf", body=sample.read_bytes() if conversion["valid"] else b"not a PDF")
+                return route.abort()
             if route.request.method != "GET":
                 return route.abort()
             if u.hostname == "aksharghatole.github.io" and u.path.startswith("/StrangeUtility/apps/paperwork/"):
@@ -87,6 +98,26 @@ def main():
         assert data["format"] == "colour-lens-palette" and data["colours"][0]["hex"] == "#ABCDEF"
         assert palette.evaluate("queued[0].name") == "blind-palette.json"
         assert not any(path.startswith("/api/") for _,_,path in requests), requests
+        # Use synthetic responses for UI tests; real conversion and CORS are tested by the backend suite.
+        page.locator("#documentTools").click()
+        page.locator("#convertWord").click()
+        page.locator("#wordFile").set_input_files({"name":"fixture.txt","mimeType":"text/plain","buffer":b"synthetic document"})
+        page.locator("#directConvert").click()
+        expect(page.locator("#convertStatus")).to_contain_text("No document uploaded.", timeout=30000)
+        assert conversion["posts"] == 0
+        conversion["supported"] = True
+        conversion["valid"] = False
+        page.locator("#directConvert").click()
+        expect(page.locator("#convertStatus")).to_contain_text("not a PDF", timeout=30000)
+        assert conversion["posts"] == 1
+        expect(page.locator("#count")).to_have_text("1")
+        conversion["valid"] = True
+        page.locator("#directConvert").click()
+        expect(page.locator("#convertDialog")).to_be_hidden(timeout=30000)
+        expect(page.locator("#count")).to_have_text("2")
+        assert conversion["posts"] == 2
+        page.locator("#undo").click()
+        expect(page.locator("#count")).to_have_text("1")
         browser.close()
         print("Paperwork-to-DeviceBridge local PDF handoff and explicit queue approval passed.")
 

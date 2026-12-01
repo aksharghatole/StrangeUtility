@@ -108,3 +108,29 @@ async def test_oversized_file_removed(client, monkeypatch, tmp_path):
     res = await client.post("/api/convert", files={"file": ("sample.txt", b"12345")})
     assert res.status_code == 413
     assert jobs and all(not job.exists() for job in jobs)
+
+
+async def test_paperwork_cors_capabilities_and_conversion(client, sample_docx_bytes):
+    from app.main import PAPERWORK_ORIGIN
+    headers = {"Origin": PAPERWORK_ORIGIN}
+    cap = await client.get("/api/paperwork-capabilities", headers=headers)
+    assert cap.json() == {"paperwork_direct_conversion": 1, "max_upload_bytes": 20 * 1024 * 1024}
+    assert cap.headers["access-control-allow-origin"] == PAPERWORK_ORIGIN
+    assert "access-control-allow-credentials" not in cap.headers
+    preflight = await client.options("/api/convert", headers={**headers, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == PAPERWORK_ORIGIN
+    result = await client.post("/api/convert", headers=headers, files={"file": ("sample.docx", sample_docx_bytes)})
+    assert result.status_code == 200 and result.content.startswith(b"%PDF-")
+    assert result.headers["access-control-allow-origin"] == PAPERWORK_ORIGIN
+    assert result.headers["cache-control"] == "no-store"
+    bad = await client.post("/api/convert", headers=headers, files={"file": ("bad.exe", b"bad")})
+    assert bad.status_code == 400 and bad.headers["access-control-allow-origin"] == PAPERWORK_ORIGIN
+    blocked = await client.options("/api/convert", headers={"Origin": "https://untrusted.example", "Access-Control-Request-Method": "POST"})
+    assert blocked.status_code == 400
+    assert "access-control-allow-origin" not in blocked.headers
+    for origin in ("https://untrusted.example", "null", PAPERWORK_ORIGIN + ".example"):
+        res = await client.get("/api/paperwork-capabilities", headers={"Origin": origin})
+        assert "access-control-allow-origin" not in res.headers
+    health = await client.get("/api/health", headers=headers)
+    assert "access-control-allow-origin" not in health.headers

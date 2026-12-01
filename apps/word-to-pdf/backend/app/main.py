@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
+from starlette.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .config import ALLOWED_EXTENSIONS, MAX_FILE_SIZE
@@ -18,6 +19,30 @@ app = FastAPI(
     version="0.2.0",
 )
 app.add_middleware(ConversionGuard, max_body_bytes=MAX_FILE_SIZE + 1024 * 1024)
+
+PAPERWORK_ORIGIN = "https://aksharghatole.github.io"
+
+class PaperworkCORS(CORSMiddleware):
+    """Expose only the conversion and capability endpoints to the official origin."""
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"] in {"/api/convert", "/api/paperwork-capabilities"}:
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+app.add_middleware(
+    PaperworkCORS,
+    allow_origins=[PAPERWORK_ORIGIN],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+    allow_credentials=False,
+    max_age=600,
+)
+
+@app.get("/api/paperwork-capabilities")
+async def paperwork_capabilities():
+    return {"paperwork_direct_conversion": 1, "max_upload_bytes": MAX_FILE_SIZE}
+
 
 
 class TemporaryPDFResponse(FileResponse):

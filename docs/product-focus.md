@@ -22,3 +22,6 @@ Paperwork includes a consent-based conversion form targeting the existing LibreO
 
 ## PrintScale integration step
 Paperwork reuses the parked layout geometry to create physically sized overlapping image PDF sheets using the existing local PDF engine. Direct download and undoable append are available; no browser print-dialog dependency for PDF creation. Real printer calibration remains unverified.
+
+## Direct conversion follow-up
+A capability-gated CORS response workflow now complements the explicit native form fallback. It uses the same backend, with no new hosting. Production requires a compatible converter deployment; no automatic fallback upload or credentials.
