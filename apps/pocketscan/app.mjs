@@ -1,10 +1,10 @@
-import {cropRect,fitPage,filterPixels,MAX_PAGES,MAX_EDGE,MAX_FILE} from './core.mjs';
+import {cropRect,fitPage,filterPixels,MAX_PAGES,MAX_EDGE,MAX_FILE,textLayerLines} from './core.mjs';
 const $=id=>document.getElementById(id),make=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node};
 let pages=[],current=0,busy=false;
 const embedded=window.parent!==window&&new URLSearchParams(location.search).get('embedded')==='paperwork'&&(()=>{try{const parentURL=new URL(document.referrer);return parentURL.origin===location.origin&&[new URL('../paperwork/',location.href).pathname,new URL('../paperwork/index.html',location.href).pathname].includes(parentURL.pathname)}catch{return false}})();
 if(embedded){$('sendPaperwork').hidden=false;document.title='Paperwork — Scan pages';document.querySelector('header').hidden=true;document.querySelector('h1').textContent='Scan pages';}
 
-const selected=()=>pages[current],edges=['left','top','right','bottom'],controls=['camera','files','clear','rotate','reset','apply','ocr','copy','text','pdf','sendPaperwork','jpeg','txt','size','mode','threshold',...edges];
+const selected=()=>pages[current],edges=['left','top','right','bottom'],controls=['camera','files','clear','rotate','reset','apply','ocr','copy','text','pdf','sendPaperwork','jpeg','txt','size','searchable','mode','threshold',...edges];
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
 function update(){for(const id of controls)$(id).disabled=busy;$('threshold').disabled=busy||$('mode').value!=='ink';for(const b of $('pages').querySelectorAll('button'))b.disabled=busy||b.dataset.boundary==='true';const p=selected();for(const id of ['editor','recognition','exports'])$(id).hidden=!p;$('clear').disabled=busy||!p;$('copy').disabled=busy||!p?.text;$('txt').disabled=busy||!pages.some(p=>p.text.trim())}
 function setBusy(value){busy=value;update()}
@@ -39,8 +39,20 @@ function download(blob,name){const url=URL.createObjectURL(blob),a=make('a');a.h
 $('jpeg').onclick=async()=>{if(busy||!selected())return;setBusy(true);try{download(await blobOf(processed(selected())),'pocketscan-page-'+(current+1)+'.jpg');status('Image exported.')}catch(e){status(e.message,true)}finally{setBusy(false)}};
 $('txt').onclick=()=>{if(!busy)download(new Blob([pages.map((p,i)=>'--- Page '+(i+1)+' ---\n'+(p.text||'[No recognized text]')).join('\n\n')],{type:'text/plain;charset=utf-8'}),'pocketscan-text.txt')};
 async function buildPDF(){
- const {PDFDocument}=await import('./vendor/pdf-lib.esm.min.mjs'),doc=await PDFDocument.create();
- for(const p of pages){const canvas=processed(p),blob=await blobOf(canvas),image=await doc.embedJpg(await blob.arrayBuffer()),layout=fitPage(canvas.width,canvas.height,$('size').value),page=doc.addPage([layout.pageWidth,layout.pageHeight]);page.drawImage(image,{x:layout.x,y:layout.y,width:layout.w,height:layout.h});canvas.width=canvas.height=1}
+ const lib=await import('./vendor/pdf-lib.esm.min.mjs'),doc=await lib.PDFDocument.create(),searchable=$('searchable').checked;
+ const lines=pages.map(p=>searchable?textLayerLines(p.text):[]),font=lines.some(row=>row.length)?await doc.embedFont(lib.StandardFonts.Helvetica):null;
+ // Fail explicitly instead of silently dropping characters unsupported by the standard font.
+ if(font){for(let i=0;i<lines.length;i++)for(const line of lines[i])try{font.encodeText(line)}catch{throw Error('Page '+(i+1)+' contains characters unsupported by the searchable font. Correct the text or disable the searchable layer.')}}
+ for(let i=0;i<pages.length;i++){
+  const canvas=processed(pages[i]),blob=await blobOf(canvas),image=await doc.embedJpg(await blob.arrayBuffer()),layout=fitPage(canvas.width,canvas.height,$('size').value),page=doc.addPage([layout.pageWidth,layout.pageHeight]);page.drawImage(image,{x:layout.x,y:layout.y,width:layout.w,height:layout.h});canvas.width=canvas.height=1;
+  if(lines[i].length){
+   const step=Math.min(14,layout.h/(lines[i].length+1));
+   // A PDF text rendering mode of 3 is invisible but remains searchable/extractable.
+   page.pushOperators(lib.pushGraphicsState(),lib.setTextRenderingMode(lib.TextRenderingMode.Invisible));
+   for(let j=0;j<lines[i].length;j++){const line=lines[i][j],width=font.widthOfTextAtSize(line,1),size=Math.min(12,step*.8,layout.w/Math.max(width,1));page.drawText(line,{x:layout.x,y:layout.y+layout.h-(j+1)*step,size,font})}
+   page.pushOperators(lib.popGraphicsState());
+  }
+ }
  return await doc.save();
 }
 $('pdf').onclick=async()=>{if(busy||!pages.length)return;setBusy(true);try{status('Building PDF locally…');download(new Blob([await buildPDF()],{type:'application/pdf'}),'pocketscan.pdf');status('PDF exported.')}catch(e){status('PDF export failed: '+e.message,true)}finally{setBusy(false)}};

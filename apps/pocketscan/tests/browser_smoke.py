@@ -72,6 +72,23 @@ def main():
             assert float(doc.pages[0].mediabox.width)<float(doc.pages[0].mediabox.height)
             assert float(doc.pages[1].mediabox.width)>float(doc.pages[1].mediabox.height)
             assert all(len(p.images)==1 for p in doc.pages)
+            assert not doc.pages[0].extract_text().strip()
+            assert "Reviewed text" in doc.pages[1].extract_text()
+            from pypdf.generic import ContentStream
+            operators=ContentStream(doc.pages[1].get_contents(),doc).operations
+            assert any(op==b"Tr" and int(args[0])==3 for args,op in operators)
+            page.locator("#searchable").uncheck()
+            with page.expect_download(timeout=60000) as image_only:
+                page.locator("#pdf").click()
+            image_path=Path(directory)/"image-only.pdf"
+            image_only.value.save_as(str(image_path))
+            assert all(not p.extract_text().strip() for p in PdfReader(str(image_path)).pages)
+            page.locator("#searchable").check()
+            page.get_by_role("button",name="Page 2",exact=True).click()
+            page.locator("#text").fill("Unsupported 字")
+            page.locator("#pdf").click()
+            expect(page.locator("#status")).to_contain_text("unsupported by the searchable font")
+            expect(page.locator("#pdf")).to_be_enabled()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
             cache_keys=page.evaluate("caches.keys()")
             names=[k for k in cache_keys if k.startswith("strangeutility-pocketscan-")]

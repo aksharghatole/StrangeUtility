@@ -141,6 +141,8 @@ def main():
             expect(frame.locator("#sendPaperwork")).to_be_visible()
             frame.locator("#mode").select_option("gray")
             frame.locator("#apply").click()
+            frame.locator("#text").fill("Reviewed scan text")
+            expect(frame.locator("#searchable")).to_be_checked()
             frame.locator("#sendPaperwork").click()
             expect(page.locator("#scanDialog")).to_be_hidden(timeout=90000)
             wait_render(page, "4 / 4")
@@ -152,6 +154,7 @@ def main():
             assert len(scan_result.pages) == 4
             assert "Third page" in scan_result.pages[2].extract_text()
             assert len(scan_result.pages[3].images) >= 1
+            assert "Reviewed scan text" in scan_result.pages[3].extract_text()
             page.locator("#undo").click()
             expect(page.locator("#count")).to_have_text("3")
             page.locator("#redo").click()

@@ -19,3 +19,12 @@ export function filterPixels(pixels,mode,threshold=160){
  for(let i=0;i<pixels.length;i+=4){const gray=Math.round(.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2]),value=mode==='ink'?(gray>=threshold?255:0):gray;pixels[i]=pixels[i+1]=pixels[i+2]=value;}
  return pixels;
 }
+
+// Preserve reviewed OCR text in reading order; positioning is approximate, not word-aligned.
+export function textLayerLines(value){
+ if(typeof value!=='string'||value.length>20000)throw Error('Searchable text is limited to 20,000 characters per page.');
+ const lines=value.replace(/\r\n?/g,'\n').replace(/\t/g,' ').split('\n').map(line=>line.trim()).filter(Boolean);
+ if(lines.length>500)throw Error('Searchable text is limited to 500 non-empty lines per page.');
+ if(lines.some(line=>/[\x00-\x1f\x7f]/.test(line)))throw Error('Remove unsupported control characters from reviewed text.');
+ return lines;
+}
