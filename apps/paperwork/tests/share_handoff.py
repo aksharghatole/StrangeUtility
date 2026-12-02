@@ -19,6 +19,8 @@ def main():
         pdf.save()
         browser = p.chromium.launch()
         context = browser.new_context(service_workers="block", accept_downloads=True)
+        context.on('page', lambda tab: tab.on('pageerror', lambda error: print('HANDOFF PAGE ERROR:', error, flush=True)))
+        context.add_init_script("window.handoffInitial = {url: location.href, opener: !!window.opener};")
         requests = []
         conversion = {"supported": False, "posts": 0, "valid": True}
         def serve(route):
@@ -97,6 +99,48 @@ def main():
         data = palette.evaluate("async () => JSON.parse(await queued[0].text())")
         assert data["format"] == "colour-lens-palette" and data["colours"][0]["hex"] == "#ABCDEF"
         assert palette.evaluate("queued[0].name") == "blind-palette.json"
+        assert not any(path.startswith("/api/") for _,_,path in requests), requests
+        # Exercise the reverse handoff with a retained received-file fixture.
+        # Actual WebRTC transfer/verification is covered by the DeviceBridge browser suite.
+        receiver.evaluate("""async () => {
+          document.querySelector('#workspace').hidden=false;document.querySelector('#welcome').hidden=true;
+          const file=queued[0], a=activity(file.name,'Received fixture');
+          a.fileBlob=file;a.fileName=file.name;finish(a,'Received');
+          addPaperworkAction(a);
+        }""")
+        with receiver.expect_popup() as opened:
+            receiver.get_by_role("button", name="Open in Paperwork", exact=True).click()
+        editor=opened.value
+        try:
+            expect(editor.locator("#receivedPDFDialog")).to_be_visible(timeout=30000)
+        except AssertionError:
+            print("REVERSE HANDOFF DIAGNOSTICS", editor.url, editor.evaluate("window.handoffInitial"), editor.locator("#status").inner_text(), receiver.evaluate("outgoingPDF && {id:outgoingPDF.id, ready:outgoingPDF.ready, sent:outgoingPDF.sent, closed:outgoingPDF.popup.closed}"), flush=True)
+            raise
+        assert editor.evaluate("window.handoffInitial.opener") is True
+        assert '#devicebridge-open=' in editor.evaluate("window.handoffInitial.url")
+        assert editor.evaluate("location.hash === '' && !new URL(location.href).searchParams.has('devicebridge-open')")
+        expect(editor.locator("#receivedPDFStatus")).to_contain_text("paperwork-selected.pdf",timeout=90000)
+        expect(editor.locator("#openReceivedPDF")).to_be_enabled(timeout=30000)
+        expect(editor.locator("#count")).to_have_text("0")
+        editor.locator("#openReceivedPDF").click()
+        expect(editor.locator("#receivedPDFDialog")).to_be_hidden(timeout=60000)
+        expect(editor.locator("#count")).to_have_text("1")
+        with editor.expect_download(timeout=60000) as downloaded:
+            editor.locator("#export").click()
+        from pypdf import PdfReader
+        assert "Share test document" in PdfReader(downloaded.value.path()).pages[0].extract_text()
+        # Browser URL cleanup must not interfere with the editor undo stack.
+        editor.locator("#undo").click()
+        expect(editor.locator("#count")).to_have_text("0")
+        editor.locator("#redo").click()
+        expect(editor.locator("#count")).to_have_text("1")
+        with receiver.expect_popup() as opened:
+            receiver.get_by_role("button", name="Open in Paperwork", exact=True).click()
+        discarded=opened.value
+        expect(discarded.locator("#openReceivedPDF")).to_be_enabled(timeout=90000)
+        discarded.locator("#discardReceivedPDF").click()
+        expect(discarded.locator("#receivedPDFDialog")).to_be_hidden()
+        expect(discarded.locator("#count")).to_have_text("0")
         assert not any(path.startswith("/api/") for _,_,path in requests), requests
         # Use synthetic responses for UI tests; real conversion and CORS are tested by the backend suite.
         page.locator("#documentTools").click()

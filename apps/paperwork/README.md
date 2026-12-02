@@ -45,3 +45,8 @@ From Document tools, select the desired page range and press Share selected page
 
 ## Direct Word conversion (integration preview)
 Choose Convert and add to editor on the official Paperwork origin. The browser first queries an origin-restricted capability endpoint without file data. If compatible, the explicit click uploads the selected document to the existing converter with no credentials; the returned PDF is streamed under a 64 MiB limit, validated, and appended locally. No automatic retry or fallback upload. The separate Upload and download PDF option remains available. A failed response after upload may mean the document reached the service. The existing hosted converter must be migrated before direct conversion works online; the UI regression uses synthetic responses and the API suite exercises real LibreOffice conversion.
+
+## Open PDFs received through DeviceBridge
+The official editor accepts a one-shot, origin- and window-checked PDF handoff from DeviceBridge, up to 64 MiB. The new tab displays a review dialog before opening; discard leaves the editor empty. It uses the existing append and PDF validation path, and exports normally. No automatic upload or persistence. The DeviceBridge hosted migration remains necessary for the reverse action to be available online.
+
+The reverse handoff initializes its review dialog before loading the PDF engine and retries readiness probes. The exact opening window, origin and random request ID must all match. If the opener is unavailable, use the manual download fallback. The request ID travels in the URL fragment and is removed using window.history (separate from the editor undo stack). The user must approve opening. Regression verification pending.
