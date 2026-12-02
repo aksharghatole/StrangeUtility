@@ -138,3 +138,6 @@ Completed, retained in-memory PDFs up to 64 MiB can be opened in a new official 
 
 ## Review received palettes in Blind
 The Review in Blind action for retained JSON files up to 4,000,000 bytes sends a one-shot local handoff to the official Blind browser app. Blind validates schema and provides review before explicit restore. No automatic storage changes or uploads. JSON files of unrelated formats are rejected by Blind; download remains available. Production migration pending.
+
+## Optional archive integrity manifests
+Enable Include SHA-256 integrity manifest in the rename/ZIP panel to include filemanifest.json in the archive. It follows the parked FileManifest v1 schema (algorithm SHA-256, exact archived paths, sizes and hashes), and does not list itself. Hashes are computed locally, one file at a time. Limit: 1,000 source files, 64 MiB each and 240 MiB total including manifest. Case-insensitive collision with the reserved filename is rejected. The optional feature leaves normal ZIP behavior unchanged, and works for both local download and explicit queue packaging. Use a trusted manifest copy to verify extracted files with FileManifest or compare individual SHA-256 values in DeviceBridge. It is not a signature or proof of sender identity. Manifest verification UI integration remains a future step; existing hosted service is unchanged.

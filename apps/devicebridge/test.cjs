@@ -38,3 +38,19 @@ test('API rejects cross-origin requests and oversized JSON without changing room
 require('node:test')('queued rename preserves extensions and rejects collisions',()=>{const {plan,exportPlan}=require('./public/rename.js');const assert=require('node:assert/strict');assert.equal(plan(['a.jpg'],{prefix:'x-',numbered:true,start:7})[0].target,'x-a_007.jpg');assert.equal(plan(['a+b.txt'],{find:'+',replace:'-'})[0].target,'a-b.txt');assert.deepEqual(JSON.parse(exportPlan(plan(['a.txt'],{prefix:'new-'}))),[{original:'a.txt',target:'new-a.txt'}]);for(const rows of [plan(['a.txt','b.txt'],{find:'a',replace:'b'}),plan(['A.txt','a.txt']),plan(['a.txt'],{prefix:'/'}),plan(['a.txt'],{find:'a',replace:'CON'})]){assert.ok(rows.some(r=>r.error));assert.throws(()=>exportPlan(rows))}assert.throws(()=>plan(['a'],{start:NaN}));});
 
 require('node:test')('strict ZIP entries preserve preview names and reject silent renaming',async()=>{const {makeZip,validateExactNames}=require('./public/zip.js');const assert=require('node:assert/strict');for(const names of [['A.txt','a.txt'],['é.txt','e\u0301.txt'],['../x.txt'],['CON.txt'],['x'.repeat(201)],['x\u007f.txt']])assert.throws(()=>validateExactNames(names));assert.doesNotThrow(()=>validateExactNames(['hello.txt','world_001.pdf']));await assert.rejects(makeZip([{name:'../x.txt',blob:new Blob(['a'])}],()=>{},{exactNames:true}));const archive=await makeZip([{name:'hello.txt',blob:new Blob(['hello'])}],()=>{},{exactNames:true});assert.ok(archive.size>5);});
+
+require('node:test')('ZIP manifest matches FileManifest v1 and exact archived bytes',async()=>{
+ const {makeZip,createManifest,validateManifestEntries}=require('./public/zip.js');
+ const {validate,compare}=await import('../filemanifest/core.mjs');
+ const entries=[{name:'ready-b.txt',blob:new Blob(['world'])},{name:'ready-a.txt',blob:new Blob(['hello'])}];
+ const manifest=await createManifest(entries);validate(manifest);
+ assert.equal(manifest.files[0].path,'ready-a.txt');assert.equal(manifest.files[0].sha256,'2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824');
+ assert.equal(manifest.files[0].size,5);
+ const raw=Buffer.from(await (await makeZip(entries,()=>{},{exactNames:true,manifest:true})).arrayBuffer());
+ let offset=0,found;
+ while(raw.readUInt32LE(offset)===0x04034b50){const size=raw.readUInt32LE(offset+18),length=raw.readUInt16LE(offset+26),extra=raw.readUInt16LE(offset+28),name=raw.subarray(offset+30,offset+30+length).toString(),start=offset+30+length+extra;if(name==='filemanifest.json')found=JSON.parse(raw.subarray(start,start+size).toString());offset=start+size;}
+ assert.deepEqual(found,manifest);assert.equal(compare(found,await createManifest([{name:'ready-a.txt',blob:new Blob(['altered'])},entries[0]]))[0].status,'modified');
+ assert.throws(()=>validateManifestEntries([{name:'FILEMANIFEST.JSON',blob:new Blob(['collision'])}]));
+ await assert.rejects(makeZip(entries,()=>{},{manifest:true}),/exact archive names/);
+ await assert.rejects(makeZip([{name:'filemanifest.json',blob:new Blob(['x'])}],()=>{},{exactNames:true,manifest:true}),/Duplicate/);
+});

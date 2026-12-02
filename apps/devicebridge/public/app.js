@@ -278,7 +278,7 @@ function openEvents(credentials){
 
 async function join(create){if(busy||session)return;if(!navigator.onLine){notice('Connect to the internet to create or join a room.');return;}busy=true;$('create').disabled=true;strictPairing=$('strictPairing').checked;try{if(!window.RTCPeerConnection)throw Error('WebRTC not supported');let name=$('name').value.trim()||defaultName;localStorage.setItem('bridge-name',name);config=await fetch('/api/config').then(r=>r.json());session=await api(create?'create':'join',{name,code:$('roomInput').value});$('welcome').hidden=true;$('workspace').hidden=false;selectView('all');$('roomCode').textContent=session.code.slice(0,5)+'-'+session.code.slice(5);$('qr').src='/api/qr?invite='+encodeURIComponent(invite());events=openEvents(session);}catch(e){notice(e.message);}finally{busy=false;$('create').disabled=false;}}
 $('create').onclick=()=>join(true);$('joinForm').onsubmit=e=>{e.preventDefault();join(false);};$('copyInvite').onclick=()=>copy(invite());
-$('leave').onclick=()=>{if(!session)return;api('leave',creds()).catch(()=>{});events.close();for(let p of peers.values())closePeer(p);peers.clear();names.clear();session=null;resetRoomTools();for(let a of activities)dispose(a);activities.clear();updateBatch();$('activity').replaceChildren(el('p','empty','No transfers yet.'));queued=[];for(const id of renameInputs){if(id==='renameNumbered')$(id).checked=false;else $(id).value=id==='renameStart'?'1':'';}$('renamePanel').open=false;$('renameZipName').value='DeviceBridge-files.zip';$('message').value='';$('activitySearch').value='';unread=0;selectView('all');memoryUI();renderQueue();$('workspace').hidden=true;$('welcome').hidden=false;$('roomInput').value='';history.replaceState(null,'',location.pathname);};
+$('leave').onclick=()=>{if(!session)return;api('leave',creds()).catch(()=>{});events.close();for(let p of peers.values())closePeer(p);peers.clear();names.clear();session=null;resetRoomTools();for(let a of activities)dispose(a);activities.clear();updateBatch();$('activity').replaceChildren(el('p','empty','No transfers yet.'));queued=[];for(const id of renameInputs){if(id==='renameNumbered')$(id).checked=false;else $(id).value=id==='renameStart'?'1':'';}$('renamePanel').open=false;$('renameZipName').value='DeviceBridge-files.zip';$('renameZipManifest').checked=false;$('message').value='';$('activitySearch').value='';unread=0;selectView('all');memoryUI();renderQueue();$('workspace').hidden=true;$('welcome').hidden=false;$('roomInput').value='';history.replaceState(null,'',location.pathname);};
 window.addEventListener('pagehide',()=>{if(screen)stopScreen(screen,'Page closed');if(session)navigator.sendBeacon('/api/leave',new Blob([JSON.stringify(creds())],{type:'application/json'}));});
 function signal(p,kind,data){return session?api('signal',{...creds(),to:p.id,kind,data}):Promise.resolve();}
 function ensure(id){if(peers.has(id))return peers.get(id);let pc=new RTCPeerConnection(config),p={id,pc,dc:null,ice:[],chain:Promise.resolve(),sending:null,receiving:null,closed:false};peers.set(id,p);pc.onicecandidate=e=>{if(e.candidate)signal(p,'ice',e.candidate.toJSON()).catch(()=>{});};pc.onconnectionstatechange=()=>{renderDevices();if(['failed','closed'].includes(pc.connectionState)){fail(p,'Connection lost');scheduleRetry(p);}};pc.ondatachannel=e=>attach(p,e.channel);return p;}
@@ -323,7 +323,7 @@ $('exportRename').onclick=()=>{if(!renameCurrent())return;downloadBlob(new Blob(
 function updateRenameZipButtons(){
  const valid=!zipBusy&&renameCurrent()&&renameRows.length<=2000&&queued.reduce((n,f)=>n+f.size,0)<=240*1024*1024;
  let reason='';
- if(valid)try{DeviceBridgeZip.validateExactNames(renameRows.map(r=>r.target));archiveName()}catch(e){reason=e.message}
+ if(valid)try{DeviceBridgeZip.validateExactNames(renameRows.map(r=>r.target));archiveName();if($('renameZipManifest').checked)DeviceBridgeZip.validateManifestEntries(queued.map((blob,i)=>({name:renameRows[i].target,blob})))}catch(e){reason=e.message}
  $('downloadRenameZip').disabled=$('queueRenameZip').disabled=!valid||!!reason;
  if(reason)$('renameZipStatus').textContent=reason;
 }
@@ -333,15 +333,17 @@ function archiveName(){
  return name;
 }
 $('renameZipName').oninput=()=>{$('renameZipStatus').textContent='';updateRenameZipButtons()};
+$('renameZipManifest').onchange=()=>{$('renameZipStatus').textContent='';updateRenameZipButtons()};
 async function packRenamedQueue(replaceQueue){
  if(zipBusy||!renameCurrent())return;
  const generation=renameGeneration,activeSession=session,snapshot=queued.slice(),targets=renameRows.map(r=>r.target);
- let name;try{name=archiveName();DeviceBridgeZip.validateExactNames(targets)}catch(e){$('renameZipStatus').textContent=e.message;return}
+ const manifest=$('renameZipManifest').checked;
+ let name;try{name=archiveName();DeviceBridgeZip.validateExactNames(targets);if(manifest)DeviceBridgeZip.validateManifestEntries(snapshot.map((blob,i)=>({name:targets[i],blob})))}catch(e){$('renameZipStatus').textContent=e.message;return}
  if(replaceQueue&&!confirm('Replace the outgoing queue with one ZIP archive? Original files on your device are unchanged.'))return;
  zipBusy=true;updateBatch();$('renameZipStatus').textContent='Preparing ZIP…';
  try{
-  const archive=await makeArchive(snapshot.map((blob,i)=>({name:targets[i],blob})),(n,total)=>{$('renameZipStatus').textContent='Packing '+n+'/'+total},{exactNames:true});
-  if(session!==activeSession||renameGeneration!==generation||snapshot.length!==queued.length||!snapshot.every((f,i)=>f===queued[i])||archiveName()!==name){$('renameZipStatus').textContent='Queue or preview changed. ZIP cancelled; nothing replaced or downloaded.';return}
+  const archive=await makeArchive(snapshot.map((blob,i)=>({name:targets[i],blob})),(n,total)=>{$('renameZipStatus').textContent='Packing '+n+'/'+total},{exactNames:true,manifest,onHashProgress:(n,total)=>{$('renameZipStatus').textContent='Hashing '+n+'/'+total}});
+  if($('renameZipManifest').checked!==manifest||session!==activeSession||renameGeneration!==generation||snapshot.length!==queued.length||!snapshot.every((f,i)=>f===queued[i])||archiveName()!==name){$('renameZipStatus').textContent='Queue or preview changed. ZIP cancelled; nothing replaced or downloaded.';return}
   if(replaceQueue){queued=[new File([archive],name,{type:'application/zip'})];renderQueue();$('renameZipStatus').textContent='ZIP added to the send queue. Press Send selected files when ready.'}
   else{downloadBlob(archive,name);$('renameZipStatus').textContent='ZIP downloaded. Queue unchanged.'}
  }catch(e){$('renameZipStatus').textContent='ZIP failed: '+e.message}
