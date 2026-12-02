@@ -136,6 +136,30 @@ def main():
         expect(invalid.locator("#reviewReceivedPalette")).to_be_disabled()
         expect(invalid.locator("#count")).to_have_text("(2)")
         assert not any(path.startswith("/api/") for _,_,path in requests), requests
+        # Generate a real, searchable colour report from the restored palette.
+        with review.expect_popup() as opened:
+            review.locator("#paletteReport").click()
+        report=opened.value
+        expect(report.locator("#paletteReportStatus")).to_contain_text("2 saved colours",timeout=90000)
+        expect(report.locator("#count")).to_have_text("0")
+        report.locator("#createPaletteReport").click()
+        expect(report.locator("#paletteReportDialog")).to_be_hidden(timeout=60000)
+        expect(report.locator("#count")).to_have_text("1")
+        with report.expect_download(timeout=60000) as downloaded:
+            report.locator("#export").click()
+        from pypdf import PdfReader
+        result=PdfReader(downloaded.value.path())
+        assert len(result.pages)==1
+        text=result.pages[0].extract_text()
+        assert "#ABCDEF" in text and "#102030" in text and "RGB 16, 32, 48" in text and "New colour" in text
+        assert "/XObject" in result.pages[0]["/Resources"] or "/Font" in result.pages[0]["/Resources"]
+        with review.expect_popup() as opened:
+            review.locator("#paletteReport").click()
+        discarded_report=opened.value
+        expect(discarded_report.locator("#createPaletteReport")).to_be_enabled(timeout=90000)
+        discarded_report.locator("#discardPaletteReport").click()
+        expect(discarded_report.locator("#count")).to_have_text("0")
+        assert not any(path.startswith("/api/") for _,_,path in requests), requests
         # Exercise the reverse handoff with a retained received-file fixture.
         # Actual WebRTC transfer/verification is covered by the DeviceBridge browser suite.
         receiver.evaluate("""async () => {
