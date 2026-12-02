@@ -28,3 +28,6 @@ In the browser, Back up or restore colours includes a JSON backup download, vali
 
 ## Review palettes received from DeviceBridge
 Compatible retained JSON files (up to 4,000,000 bytes) can be opened from DeviceBridge's received-file activity. Blind checks the exact opening window, origin, request ID, UTF-8 decoding and the existing backup schema. The review dialog shows the colour count and up to 20 swatches. Review backup only fills the backup field; Restore colours explicitly merges deduplicated entries and never replaces saved colours. Invalid or discarded backups do not change storage. Browser-only; the existing native clipboard workflow is unchanged. Hosted DeviceBridge migration is required before production use.
+
+## PDF palette reports
+From Back up or restore colours, choose Make PDF report in Paperwork. The official browser app shares only a validated saved palette (1–500 entries) with the same-origin editor after an explicit click. Review and create the PDF in Paperwork. No upload, new dependencies, or native APK changes beyond shared HTML. Native backup remains unchanged. Colours are digital samples, not calibrated measurements.
