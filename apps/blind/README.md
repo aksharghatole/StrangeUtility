@@ -25,3 +25,6 @@ The Text contrast checker incorporates ContrastField's contrast-repair algorithm
 
 ## Palette sharing with DeviceBridge
 In the browser, Back up or restore colours includes a JSON backup download, validated file selection for review, and on the official site, Share via DeviceBridge. Only saved colour names, HEX values and dates are shared. The receiving DeviceBridge tab requires explicit queue approval and peer sending; on the other device download the JSON and open it in Blind, then press Restore colours to merge. Native Android continues to use the existing clipboard backup path. The hosted DeviceBridge service must be migrated before direct sharing works in production.
+
+## Review palettes received from DeviceBridge
+Compatible retained JSON files (up to 4,000,000 bytes) can be opened from DeviceBridge's received-file activity. Blind checks the exact opening window, origin, request ID, UTF-8 decoding and the existing backup schema. The review dialog shows the colour count and up to 20 swatches. Review backup only fills the backup field; Restore colours explicitly merges deduplicated entries and never replaces saved colours. Invalid or discarded backups do not change storage. Browser-only; the existing native clipboard workflow is unchanged. Hosted DeviceBridge migration is required before production use.

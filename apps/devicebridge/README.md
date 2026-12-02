@@ -135,3 +135,6 @@ Preview renamed outgoing filenames, enter an archive name, and choose Download r
 
 ## Open received PDFs in Paperwork
 Completed, retained in-memory PDFs up to 64 MiB can be opened in a new official Paperwork tab. The explicit action passes bounded bytes through a one-shot, fixed-origin browser handoff; Paperwork reviews the filename and requires confirmation before loading. No file upload, URL payload or room credentials. Files saved directly to disk or cleared from memory use manual open. A PDF header is not a safety guarantee. Existing production service requires migration; browser test uses a retained fixture and virtual origins, separate from actual transfer tests.
+
+## Review received palettes in Blind
+The Review in Blind action for retained JSON files up to 4,000,000 bytes sends a one-shot local handoff to the official Blind browser app. Blind validates schema and provides review before explicit restore. No automatic storage changes or uploads. JSON files of unrelated formats are rejected by Blind; download remains available. Production migration pending.
