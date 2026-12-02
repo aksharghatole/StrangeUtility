@@ -402,7 +402,7 @@ if(m.type==='offer'){if(typeof m.id!=='string'||!/^[0-9a-f]{24}$/.test(m.id)||ty
 let t=p.sending,r=p.receiving;if(m.type==='accept'&&t?.id===m.id&&t.phase==='offer'){t.integrity=m.integrity==='crc32';t.canPause=m.pause===true;t.disk=m.disk===true;t.sha256=m.sha256===true&&!t.disk&&t.integrity&&supportsTransferSHA(t.f.size);t.canRecover=m.recover===true&&!t.disk;t.offset=m.offset??0;t.prefix=m.prefix;t.crc=0xffffffff;if(!Number.isSafeInteger(t.offset)||t.offset<0||t.offset>t.f.size||(t.offset&&(!t.canRecover||!t.integrity||typeof t.prefix!=='string'||!/^[0-9a-f]{8}$/.test(t.prefix)))){cancel(p,t,'Invalid recovery offset');return;}t.sent=t.offset;t.written=0;if(t.f.size>MAX&&!t.disk){cancel(p,t,'Recipient must save large files directly to disk');return;}stream(p,t);return;}if(m.type==='written'&&t?.id===m.id&&t.disk&&Number.isSafeInteger(m.bytes)&&m.bytes>=t.written&&m.bytes<=t.sent){t.written=m.bytes;return;}if(m.type==='reject'&&t?.id===m.id){clearTimeout(t.timer);failedSend(t,'Declined or recipient busy');p.sending=null;updateButtons();return;}
 if((m.type==='pause'||m.type==='resume')&&r?.id===m.id&&r.accepted&&r.canPause){r.paused=m.type==='pause';r.a.status.textContent=r.paused?'Paused by sender':'Receiving…';armReceive(p,r,r.paused?610000:120000);return;}
 if(m.type==='end'&&r?.id===m.id&&r.accepted&&!r.verifying){clearTimeout(r.timer);if(r.bytes!==r.size){abortReceive(p,r,'Incomplete file');return;}if(r.integrity&&m.crc!==crcHex(r.crc)){abortReceive(p,r,'Integrity check failed');return;}if(r.writer){r.writeChain.then(async()=>{if(r.aborted||p.receiving!==r)return;if(r.written!==r.size){abortReceive(p,r,'Incomplete disk write');return;}await r.writer.close();if(r.aborted||p.receiving!==r)return;finish(r.a,'Saved to disk · '+fmt(r.size)+' · CRC32 verified');progress(r.a,r.size,r.size);recordFile(r.name,r.size,'Received');p.receiving=null;send(p,{type:'ack',id:m.id});}).catch(e=>abortReceive(p,r,'Unable to finalize file: '+e.message));return;}const fileBlob=new Blob(r.chunks,{type:'application/octet-stream'});
- const publish=()=>{if(p.receiving!==r||r.aborted)return;r.a.url=URL.createObjectURL(fileBlob);r.a.fileBlob=fileBlob;r.a.fileName=r.name;updateBatch();memoryUI();finish(r.a,'Received · '+fmt(r.size)+(r.integrity?' · CRC32 verified':'')+(r.sha256?' · SHA-256 verified':''));progress(r.a,r.size,r.size);r.a.actions.append(btn('Download',()=>{let a=el('a');a.href=r.a.url;a.download=r.name.replace(/[\\/]/g,'_');document.body.append(a);a.click();a.remove();},'primary'));if(fileBlob.size<=INTEGRITY_MAX)r.a.actions.append(btn('Check SHA-256',()=>{if(!r.a.fileBlob)return;checkIntegrity(r.a.fileBlob,r.name);$('integrityPanel').scrollIntoView({block:'start'});}));addPreview(r.a,r.name,fileBlob);addPaperworkAction(r.a);recordFile(r.name,r.size,'Received');r.chunks=[];p.receiving=null;send(p,{type:'ack',id:m.id,...(r.sha256?{sha256:m.sha256}:{})});};
+ const publish=()=>{if(p.receiving!==r||r.aborted)return;r.a.url=URL.createObjectURL(fileBlob);r.a.fileBlob=fileBlob;r.a.fileName=r.name;updateBatch();memoryUI();finish(r.a,'Received · '+fmt(r.size)+(r.integrity?' · CRC32 verified':'')+(r.sha256?' · SHA-256 verified':''));progress(r.a,r.size,r.size);r.a.actions.append(btn('Download',()=>{let a=el('a');a.href=r.a.url;a.download=r.name.replace(/[\\/]/g,'_');document.body.append(a);a.click();a.remove();},'primary'));if(fileBlob.size<=INTEGRITY_MAX)r.a.actions.append(btn('Check SHA-256',()=>{if(!r.a.fileBlob)return;checkIntegrity(r.a.fileBlob,r.name);$('integrityPanel').scrollIntoView({block:'start'});}));addPreview(r.a,r.name,fileBlob);addPaperworkAction(r.a);addBlindAction(r.a);recordFile(r.name,r.size,'Received');r.chunks=[];p.receiving=null;send(p,{type:'ack',id:m.id,...(r.sha256?{sha256:m.sha256}:{})});};
  if(r.sha256){
   if(!validSHA(m.sha256)){abortReceive(p,r,'Missing or invalid SHA-256 digest');return;}
   r.verifying=true;r.a.status.textContent='Verifying SHA-256…';armReceive(p,r,60000);
@@ -476,4 +476,34 @@ window.addEventListener('message',e=>{
  if(e.data.type==='strangeutility:open-ready'&&!job.sent){job.ready=true;sendOutgoingPDF(job)}
  else if(e.data.type==='strangeutility:open-received'&&job.sent)finishOutgoingPDF(job,'PDF received for review. Confirm opening in Paperwork.');
  else if(e.data.type==='strangeutility:open-rejected')finishOutgoingPDF(job,'PDF handoff declined. Download the file if needed.');
+});
+
+// Reverse palette handoff uses the same fixed-origin/nonce pattern as PDF opening.
+const BLIND_URL='https://aksharghatole.github.io/StrangeUtility/apps/blind/',PALETTE_MAX=4000000;
+let outgoingPalette=null;
+function finishOutgoingPalette(job,message){if(outgoingPalette!==job)return;clearTimeout(job.timer);clearInterval(job.probe);job.bytes=null;outgoingPalette=null;notice(message)}
+function sendOutgoingPalette(job){
+ if(outgoingPalette!==job||!job.ready||!job.bytes||job.sent)return;
+ if(job.activity.fileBlob!==job.blob){finishOutgoingPalette(job,'Received backup was cleared.');return}
+ try{const bytes=job.bytes;job.bytes=null;job.sent=true;clearInterval(job.probe);job.popup.postMessage({type:'strangeutility:open-palette',id:job.id,bytes},PAPERWORK_TARGET,[bytes]);notice('Palette sent for review in Blind.')}
+ catch{finishOutgoingPalette(job,'Could not hand off palette. Download it instead.')}
+}
+function addBlindAction(activity){
+ if(location.origin!=='https://devicebridge-4ncq.onrender.com'||!activity.fileBlob||activity.fileBlob.size>PALETTE_MAX||!(/\.json$/i.test(activity.fileName||'')))return;
+ activity.actions.append(btn('Review in Blind',()=>openReceivedPalette(activity)));
+}
+async function openReceivedPalette(activity){
+ const blob=activity.fileBlob;if(!blob||!blob.size||blob.size>PALETTE_MAX||!globalThis.crypto?.randomUUID||location.origin!=='https://devicebridge-4ncq.onrender.com')return;
+ if(outgoingPalette)finishOutgoingPalette(outgoingPalette,'Previous palette handoff cancelled.');
+ const id=crypto.randomUUID(),popup=window.open(BLIND_URL+'#devicebridge-palette='+id,'_blank');if(!popup){notice('Allow popups or download the backup instead.');return}
+ const job={id,popup,activity,blob,ready:false,sent:false,bytes:null};outgoingPalette=job;
+ job.timer=setTimeout(()=>finishOutgoingPalette(job,'Blind did not acknowledge. Download the backup instead.'),90000);
+ job.probe=setInterval(()=>{if(outgoingPalette!==job||job.sent)return;try{if(job.popup.closed){finishOutgoingPalette(job,'Blind tab closed.');return}job.popup.postMessage({type:'strangeutility:palette-open-probe',id:job.id},PAPERWORK_TARGET)}catch{}},750);
+ try{const bytes=await blob.arrayBuffer();if(outgoingPalette!==job)return;job.bytes=bytes;sendOutgoingPalette(job)}catch(e){finishOutgoingPalette(job,e.message)}
+}
+window.addEventListener('message',e=>{
+ const job=outgoingPalette;if(!job||e.origin!==PAPERWORK_TARGET||e.source!==job.popup||e.data?.id!==job.id)return;
+ if(e.data.type==='strangeutility:palette-open-ready'&&!job.sent){job.ready=true;sendOutgoingPalette(job)}
+ else if(e.data.type==='strangeutility:palette-open-received'&&job.sent)finishOutgoingPalette(job,'Palette received for review. Restore colours explicitly in Blind.');
+ else if(e.data.type==='strangeutility:palette-open-rejected')finishOutgoingPalette(job,'Palette invalid or declined. Download the file if needed.');
 });

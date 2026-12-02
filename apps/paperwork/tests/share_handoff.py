@@ -100,6 +100,42 @@ def main():
         assert data["format"] == "colour-lens-palette" and data["colours"][0]["hex"] == "#ABCDEF"
         assert palette.evaluate("queued[0].name") == "blind-palette.json"
         assert not any(path.startswith("/api/") for _,_,path in requests), requests
+        # Reverse palette handoff: use a retained fixture, keep existing saved colours.
+        palette.evaluate("""() => {
+          document.querySelector('#workspace').hidden=false;document.querySelector('#welcome').hidden=true;
+          const data={format:'colour-lens-palette',version:1,colours:[{hex:'#ABCDEF',name:'Duplicate'},{hex:'#102030',name:'New colour'}]};
+          const file=new File([JSON.stringify(data)],'blind-palette.json',{type:'application/json'});
+          const a=activity(file.name,'Received palette fixture');a.fileBlob=file;a.fileName=file.name;finish(a,'Received');addBlindAction(a);
+        }""")
+        with palette.expect_popup() as opened:
+            palette.get_by_role("button",name="Review in Blind",exact=True).click()
+        review=opened.value
+        expect(review.locator("#receivedPaletteStatus")).to_contain_text("2 colours",timeout=90000)
+        expect(review.locator("#count")).to_have_text("(1)")
+        review.locator("#reviewReceivedPalette").click()
+        expect(review.locator("#backupStatus")).to_contain_text("Received backup ready")
+        expect(review.locator("#count")).to_have_text("(1)")
+        review.locator("#restoreBackup").click()
+        expect(review.locator("#count")).to_have_text("(2)")
+        expect(review.locator("#backupStatus")).to_contain_text("Restored 1 colour; 1 duplicates skipped")
+        with palette.expect_popup() as opened:
+            palette.get_by_role("button",name="Review in Blind",exact=True).click()
+        discard_palette=opened.value
+        expect(discard_palette.locator("#reviewReceivedPalette")).to_be_enabled(timeout=90000)
+        discard_palette.locator("#discardReceivedPalette").click()
+        expect(discard_palette.locator("#receivedPaletteDialog")).to_be_hidden()
+        expect(discard_palette.locator("#count")).to_have_text("(2)")
+        palette.evaluate("""() => {
+          const file=new File(['{}'],'invalid.json',{type:'application/json'});
+          const a=activity(file.name,'Invalid fixture');a.fileBlob=file;a.fileName=file.name;finish(a,'Received');addBlindAction(a);
+        }""")
+        with palette.expect_popup() as opened:
+            palette.locator("#activity .item").filter(has_text="invalid.json").get_by_role("button",name="Review in Blind",exact=True).click()
+        invalid=opened.value
+        expect(invalid.locator("#receivedPaletteStatus")).to_contain_text("Unsupported backup format",timeout=90000)
+        expect(invalid.locator("#reviewReceivedPalette")).to_be_disabled()
+        expect(invalid.locator("#count")).to_have_text("(2)")
+        assert not any(path.startswith("/api/") for _,_,path in requests), requests
         # Exercise the reverse handoff with a retained received-file fixture.
         # Actual WebRTC transfer/verification is covered by the DeviceBridge browser suite.
         receiver.evaluate("""async () => {
