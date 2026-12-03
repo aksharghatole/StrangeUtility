@@ -174,6 +174,58 @@ $('expectedHash').oninput=compareIntegrity;
 $('copyIntegrity').onclick=()=>{if(integrityDigest&&!integrityBusy)copy(integrityDigest)};
 $('clearIntegrity').onclick=()=>{integrityGeneration++;integrityBusy=false;integrityDigest='';$('integrityFile').value='';$('integrityHash').value='';$('expectedHash').value='';$('integrityName').textContent='No file selected · up to 64 MiB';compareIntegrity()};
 async function watchDigest(file){if(!crypto.subtle)throw Error('Media comparison requires a secure context');const bytes=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
+// Standalone local manifest verification: generation tokens prevent stale results.
+let manifestGeneration=0,manifestData=null,manifestSelection=[],manifestIsFolder=false,manifestSelected=false,manifestLoading=false,manifestRunning=false;
+function refreshManifestControls(){
+ $('verifyManifest').disabled=manifestLoading||manifestRunning||!manifestData||!manifestSelected;
+}
+function resetManifestResults(message){
+ manifestGeneration++;manifestRunning=false;$('manifestResults').replaceChildren();$('manifestStatus').textContent=message;refreshManifestControls();
+}
+$('manifestInput').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ manifestData=null;manifestLoading=true;resetManifestResults('Reading checksum list…');
+ const generation=manifestGeneration;$('manifestSource').textContent=file.name;
+ try{
+  const data=await DeviceBridgeManifest.readManifest(file);
+  if(generation!==manifestGeneration)return;
+  manifestData=data;$('manifestSource').textContent=file.name+' · '+data.files.length+' expected files';$('manifestStatus').textContent='Manifest loaded. Select extracted files and compare.';
+ }catch(error){if(generation===manifestGeneration){$('manifestSource').textContent='No valid manifest loaded.';$('manifestStatus').textContent='Could not load manifest: '+error.message}}
+ finally{if(generation===manifestGeneration){manifestLoading=false;refreshManifestControls()}}
+};
+function selectManifestFiles(e,folder){
+ const selected=Array.from(e.target.files);e.target.value='';if(!selected.length)return;
+ // Changing the selection invalidates comparisons, but must not strand a pending manifest read.
+ manifestSelection=selected;manifestIsFolder=folder;manifestSelected=true;
+ if(manifestLoading){manifestLoading=false;manifestData=null;$('manifestSource').textContent='Select the manifest again.'}
+ resetManifestResults('Selection changed. Compare when ready.');
+ $('manifestSelection').textContent=selected.length+' selected '+(folder?'from folder':'files')+'.';
+}
+$('manifestFiles').onchange=e=>selectManifestFiles(e,false);
+$('manifestFolder').onchange=e=>selectManifestFiles(e,true);
+$('manifestIgnore').onchange=()=>{
+ if(manifestLoading){manifestLoading=false;manifestData=null;$('manifestSource').textContent='Select the manifest again.'}
+ resetManifestResults('Comparison options changed.');
+};
+$('clearManifest').onclick=()=>{
+ manifestData=null;manifestSelection=[];manifestSelected=false;manifestLoading=false;manifestIsFolder=false;$('manifestIgnore').checked=true;
+ $('manifestSource').textContent='No manifest loaded.';$('manifestSelection').textContent='No files selected.';
+ resetManifestResults('Load a manifest and select files to begin.');
+};
+$('verifyManifest').onclick=async()=>{
+ if(manifestRunning||manifestLoading||!manifestData||!manifestSelected)return;
+ const generation=++manifestGeneration;manifestRunning=true;refreshManifestControls();$('manifestResults').replaceChildren();$('manifestStatus').textContent='Comparing locally…';
+ try{
+  const entries=DeviceBridgeManifest.prepare(manifestSelection,manifestIsFolder,$('manifestIgnore').checked);
+  const rows=await DeviceBridgeManifest.verify(manifestData,entries,(n,total)=>{if(generation===manifestGeneration)$('manifestStatus').textContent='Comparing '+n+'/'+total},()=>generation===manifestGeneration);
+  if(generation!==manifestGeneration)return;
+  const counts={unchanged:0,modified:0,missing:0,added:0},fragment=document.createDocumentFragment();
+  for(const row of rows){counts[row.status]++;const item=el('div','rename-row');item.append(el('strong','',row.path),el('span','',row.status));fragment.append(item)}
+  $('manifestResults').append(fragment);
+  $('manifestStatus').textContent=counts.unchanged+' unchanged · '+counts.modified+' modified · '+counts.missing+' missing · '+counts.added+' added';
+ }catch(error){if(generation===manifestGeneration)$('manifestStatus').textContent='Comparison failed: '+error.message}
+ finally{if(generation===manifestGeneration){manifestRunning=false;refreshManifestControls()}}
+};
 $('watchFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  if(file.size>WATCH_MAX||!(/\.(mp4|webm|mp3|ogg|wav|m4a|aac|flac|ogv)$/i.test(file.name))){notice('Choose a supported audio or video file up to 64 MiB');e.target.value='';return;}

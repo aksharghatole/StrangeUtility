@@ -20,6 +20,20 @@ try:
   a.fill('#expectedHash','0'*64); expect(a.locator('#integrityStatus')).to_contain_text('Mismatch')
   a.fill('#expectedHash','invalid'); expect(a.locator('#integrityStatus')).to_contain_text('64 hexadecimal')
   a.click('#clearIntegrity'); expect(a.locator('#integrityHash')).to_have_value(''); expect(a.locator('#copyIntegrity')).to_be_disabled()
+  # Compare a real manifest with a mixture of unchanged, modified, missing and extra files.
+  import json
+  fixture_manifest={'version':1,'algorithm':'SHA-256','files':[{'path':name+'.txt','size':5,'sha256':expected} for name in ['same','changed','missing']]}
+  a.set_input_files('#manifestInput',{'name':'filemanifest.json','mimeType':'application/json','buffer':json.dumps(fixture_manifest).encode()})
+  expect(a.locator('#manifestSource')).to_contain_text('3 expected files')
+  a.set_input_files('#manifestFiles',[{'name':'same.txt','mimeType':'text/plain','buffer':b'hello'},{'name':'changed.txt','mimeType':'text/plain','buffer':b'world'},{'name':'extra.txt','mimeType':'text/plain','buffer':b'new'},{'name':'filemanifest.json','mimeType':'application/json','buffer':json.dumps(fixture_manifest).encode()}])
+  a.click('#verifyManifest'); expect(a.locator('#manifestStatus')).to_have_text('1 unchanged · 1 modified · 1 missing · 1 added')
+  expect(a.locator('#manifestResults')).to_contain_text('missing.txt')
+  a.uncheck('#manifestIgnore'); expect(a.locator('#manifestResults')).to_be_empty()
+  a.click('#verifyManifest'); expect(a.locator('#manifestStatus')).to_contain_text('2 added')
+  a.click('#clearManifest'); expect(a.locator('#verifyManifest')).to_be_disabled()
+  a.set_input_files('#manifestInput',{'name':'invalid.json','mimeType':'application/json','buffer':b'{}'})
+  expect(a.locator('#manifestStatus')).to_contain_text('Could not load manifest')
+  a.click('#clearManifest')
   a.click('#theme'); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.reload(); expect(a.locator('html')).to_have_attribute('data-theme','light'); a.check('#historyEnabled'); b.check('#historyEnabled');
   a.fill('#name','Laptop'); a.click('#create'); expect(a.locator('#roomCode')).not_to_have_text(''); code=a.locator('#roomCode').inner_text(); expect(a.locator('#qr')).to_be_visible(); a.wait_for_function("document.querySelector('#qr').complete && document.querySelector('#qr').naturalWidth > 0")
   b.fill('#name','Phone'); b.fill('#roomInput',code); b.click('#joinForm button'); expect(a.locator('#recipient option')).to_have_text('Phone',timeout=15000); expect(b.locator('#recipient option')).to_have_text('Laptop',timeout=15000)
@@ -201,6 +215,10 @@ try:
   b.context.set_offline(True); b.reload(); expect(b.locator('#offlineBanner')).to_be_visible(); b.click('#create'); expect(b.locator('#notice')).to_contain_text('Connect to the internet')
   b.set_input_files('#integrityFile',{'name':'offline.txt','mimeType':'text/plain','buffer':b'hello'})
   expect(b.locator('#integrityHash')).to_have_value(expected)
+  b.set_input_files('#manifestInput',{'name':'filemanifest.json','mimeType':'application/json','buffer':json.dumps(fixture_manifest).encode()})
+  expect(b.locator('#manifestSource')).to_contain_text('3 expected files')
+  b.set_input_files('#manifestFiles',{'name':'same.txt','mimeType':'text/plain','buffer':b'hello'})
+  b.click('#verifyManifest'); expect(b.locator('#manifestStatus')).to_have_text('1 unchanged · 0 modified · 2 missing · 0 added')
   b.context.set_offline(False)
   # Test strict mode independently from the default compatibility flow.
   c=browser.new_page(); e=browser.new_page()
