@@ -247,9 +247,24 @@ def main():
             assert len(PdfReader(str(offline_poster_path)).pages) > 0
             page.locator("#posterClose").click()
             desktop.set_offline(False)
-            # Real OCR on an image-only PDF, then export a searchable original page.
-            ocr_page=desktop.new_page()
+            # Fresh browser context: install Paperwork only, then recognize for the first time offline.
+            ocr_context=browser.new_context(viewport={"width":1280,"height":900},accept_downloads=True)
+            ocr_page=ocr_context.new_page()
             ready(ocr_page,url)
+            ocr_page.wait_for_function("navigator.serviceWorker.controller !== null",timeout=90000)
+            assert ocr_page.evaluate("""async () => {
+                const names=['tesseract.esm.min.js','worker.min.js','tesseract-core-lstm.wasm.js','tesseract-core-lstm.wasm','eng.traineddata.gz'];
+                const keys=await caches.keys();
+                if(keys.some(k=>k.startsWith('strangeutility-pocketscan-')))return false;
+                for(const key of keys.filter(k=>k.startsWith('strangeutility-paperwork-'))){
+                    const cache=await caches.open(key);
+                    if((await Promise.all(names.map(n=>cache.match(new URL('./vendor/ocr/'+n,location.href).href)))).every(Boolean))return true;
+                }
+                return false;
+            }""")
+            ocr_context.set_offline(True)
+            ocr_page.reload(wait_until="load")
+            expect(ocr_page.locator("#status")).to_contain_text("Ready",timeout=30000)
             scan_img=Image.new("RGB",(1400,1000),"white")
             draw=ImageDraw.Draw(scan_img)
             font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",78)
@@ -266,6 +281,7 @@ def main():
             open_pdf(ocr_page,scan_pdf)
             ocr_page.locator("#documentTools").click()
             ocr_page.locator("#ocrPage").click()
+            expect(ocr_page.locator("#pdfOCROffline")).to_contain_text("Offline English OCR assets available")
             ocr_page.locator("#runPdfOCR").click()
             expect(ocr_page.locator("#pdfOCRStatus")).to_contain_text("Recognition complete",timeout=180000)
             assert "INVOICE NUMBER 12345" in ocr_page.locator("#pdfOCRText").input_value().upper()
@@ -316,6 +332,7 @@ def main():
             expect(ocr_page.locator("#count")).to_have_text("3")
             ocr_page.locator("#documentTools").click()
             ocr_page.locator("#batchOCR").click()
+            expect(ocr_page.locator("#batchOCROffline")).to_contain_text("Offline English OCR assets available")
             ocr_page.locator("#batchOCRRange").fill("1-4")
             expect(ocr_page.locator("#startBatchOCR")).to_be_disabled()
             ocr_page.locator("#batchOCRRange").fill("1-3")
@@ -344,7 +361,7 @@ def main():
             with ocr_page.expect_download(timeout=60000) as batch_undo:
                 ocr_page.locator("#export").click()
             assert [p.extract_text().strip() for p in PdfReader(batch_undo.value.path()).pages]==["","Already searchable",""]
-            ocr_page.close()
+            ocr_context.close()
             desktop.close()
             mobile = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             phone = mobile.new_page()
