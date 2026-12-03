@@ -28,3 +28,6 @@ A capability-gated CORS response workflow now complements the explicit native fo
 
 ## Existing PDF OCR
 Paperwork reuses PocketScan's pinned English OCR engine for current image-only pages, with explicit reviewed text and undoable invisible-layer export. Existing searchable PDFs are not re-OCRed. OCR assets use the existing sibling application's pinned lock, staged inside Paperwork's own offline cache scope. After initial offline asset installation, English recognition can run without network access. No new dependency or service; browser storage may be cleared by the platform.
+
+## Redacted-copy export
+Paperwork adds explicit redaction marks and a separate image-only PDF reconstruction workflow. Original PDF objects are not copied. Normal export and sharing are blocked while any mark remains; user confirmation and review are required. No source mutation or service changes. This mode sacrifices text search and vector quality and is limited to marked content; not a guarantee that every sensitive detail is covered.
