@@ -27,6 +27,11 @@ for entry in manifest["files"]:
     assert target.is_file() or (entry == "./" and (target / "index.html").is_file()), entry
 for filename in ("sw.js", "vendor/pdf.min.mjs", "vendor/pdf.worker.min.mjs", "vendor/pdf-lib.esm.min.mjs"):
     assert (paper / filename).is_file(), filename
+for filename in ("tesseract.esm.min.js", "worker.min.js", "tesseract-core-lstm.wasm.js", "tesseract-core-lstm.wasm", "eng.traineddata.gz"):
+    asset = "vendor/ocr/" + filename
+    assert (paper / asset).is_file(), asset
+    assert "./" + asset in manifest["files"], asset
+    assert (paper / asset).read_bytes() == (root / "apps/pocketscan/vendor" / filename).read_bytes(), "OCR asset mismatch: " + filename
 for filename in ("index.html", "sw.js", "manifest.webmanifest", "icon.svg"):
     assert (root / "apps/blind" / filename).is_file(), filename
 for filename in ("index.html", "style.css", "app.mjs", "core.mjs", "sw.js"):
