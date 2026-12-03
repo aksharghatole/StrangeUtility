@@ -7,7 +7,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright, expect
 from pypdf import PdfReader
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from reportlab.pdfgen import canvas
 
 
@@ -247,6 +247,61 @@ def main():
             assert len(PdfReader(str(offline_poster_path)).pages) > 0
             page.locator("#posterClose").click()
             desktop.set_offline(False)
+            # Real OCR on an image-only PDF, then export a searchable original page.
+            ocr_page=desktop.new_page()
+            ready(ocr_page,url)
+            scan_img=Image.new("RGB",(1400,1000),"white")
+            draw=ImageDraw.Draw(scan_img)
+            font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",78)
+            draw.text((70,180),"SEARCHABLE DOCUMENT",font=font,fill="black")
+            draw.text((70,350),"INVOICE NUMBER 12345",font=font,fill="black")
+            image_path=folder/"ocr-fixture.png"
+            scan_img.save(image_path)
+            scan_pdf=folder/"image-only.pdf"
+            pdf=canvas.Canvas(str(scan_pdf),pagesize=(700,500))
+            pdf.drawImage(str(image_path),0,0,width=700,height=500)
+            pdf.showPage()
+            pdf.save()
+            assert not PdfReader(str(scan_pdf)).pages[0].extract_text().strip()
+            open_pdf(ocr_page,scan_pdf)
+            ocr_page.locator("#documentTools").click()
+            ocr_page.locator("#ocrPage").click()
+            ocr_page.locator("#runPdfOCR").click()
+            expect(ocr_page.locator("#pdfOCRStatus")).to_contain_text("Recognition complete",timeout=180000)
+            assert "INVOICE NUMBER 12345" in ocr_page.locator("#pdfOCRText").input_value().upper()
+            ocr_page.locator("#pdfOCRText").fill("REVIEWED INVOICE 12345")
+            ocr_page.locator("#applyPdfOCR").click()
+            expect(ocr_page.locator("#pdfOCRDialog")).to_be_hidden(timeout=30000)
+            with ocr_page.expect_download(timeout=60000) as searchable:
+                ocr_page.locator("#export").click()
+            searchable_path=folder/"searchable.pdf"
+            searchable.value.save_as(str(searchable_path))
+            result=PdfReader(str(searchable_path)).pages[0]
+            assert "REVIEWED INVOICE 12345" in result.extract_text()
+            assert len(result.images)==1
+            assert b"3 Tr" in result.get_contents().get_data()
+            ocr_page.locator("#undo").click()
+            with ocr_page.expect_download(timeout=60000) as reverted:
+                ocr_page.locator("#export").click()
+            assert not PdfReader(reverted.value.path()).pages[0].extract_text().strip()
+            ocr_page.locator("#redo").click()
+            ocr_page.locator("#documentTools").click()
+            ocr_page.locator("#ocrPage").click()
+            expect(ocr_page.locator("#pdfOCRText")).to_have_value("REVIEWED INVOICE 12345")
+            ocr_page.locator("#clearPdfOCR").click()
+            ocr_page.locator("#closePdfOCR").click()
+            with ocr_page.expect_download(timeout=60000) as cleared:
+                ocr_page.locator("#export").click()
+            assert not PdfReader(cleared.value.path()).pages[0].extract_text().strip()
+            ocr_page.once('dialog',lambda dialog: dialog.accept())
+            open_pdf(ocr_page,searchable_path)
+            ocr_page.locator("#documentTools").click()
+            ocr_page.locator("#ocrPage").click()
+            ocr_page.locator("#runPdfOCR").click()
+            expect(ocr_page.locator("#pdfOCRStatus")).to_contain_text("already contains searchable text")
+            expect(ocr_page.locator("#applyPdfOCR")).to_be_disabled()
+            ocr_page.locator("#closePdfOCR").click()
+            ocr_page.close()
             desktop.close()
             mobile = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             phone = mobile.new_page()
