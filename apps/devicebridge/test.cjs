@@ -54,3 +54,20 @@ require('node:test')('ZIP manifest matches FileManifest v1 and exact archived by
  await assert.rejects(makeZip(entries,()=>{},{manifest:true}),/exact archive names/);
  await assert.rejects(makeZip([{name:'filemanifest.json',blob:new Blob(['x'])}],()=>{},{exactNames:true,manifest:true}),/Duplicate/);
 });
+
+test('manifest verification detects matching, modified, missing and added files',async()=>{
+ const {readManifest,prepare,verify,validate}=require('./public/manifest-check.js');
+ const {createManifest}=require('./public/zip.js');
+ const file=(name,content)=>new File([content],name);
+ const manifest=await createManifest(['same','changed','missing'].map(name=>({name:name+'.txt',blob:file(name+'.txt','hello')})));
+ const data=await readManifest(new Blob([JSON.stringify(manifest)]));
+ const entries=prepare([file('same.txt','hello'),file('changed.txt','world'),file('extra.txt','x'),file('filemanifest.json',JSON.stringify(manifest))],false,true);
+ assert.deepEqual(await verify(data,entries),[{path:'changed.txt',status:'modified'},{path:'extra.txt',status:'added'},{path:'missing.txt',status:'missing'},{path:'same.txt',status:'unchanged'}]);
+ assert.throws(()=>validate({...manifest,files:[manifest.files[0],manifest.files[0]]}),/duplicate/);
+ assert.throws(()=>validate({...manifest,files:[{...manifest.files[0],path:'../escape'}]}),/Invalid/);
+ assert.throws(()=>prepare([file('x.txt','a'),file('x.txt','b')]),/duplicate/);
+ const nested=file('same.txt','hello');Object.defineProperty(nested,'webkitRelativePath',{value:'extracted/sub/same.txt'});
+ assert.equal(prepare([nested],true)[0].path,'sub/same.txt');
+ await assert.rejects(verify(data,entries,()=>{},()=>false),/cancelled/);
+ await assert.rejects(readManifest(new Blob(['not JSON'])));
+});
