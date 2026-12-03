@@ -157,6 +157,20 @@ try:
    assert z.namelist()==['ready-one.txt','ready-two.txt']
    assert z.read('ready-one.txt')==b'first' and z.read('ready-two.txt')==b'second'
   expect(a.locator('#queueCount')).to_contain_text('2 selected')
+  # Opt in to the portable FileManifest-compatible checksum list.
+  a.check('#renameZipManifest')
+  with a.expect_download() as local_manifest_zip: a.click('#downloadRenameZip')
+  import json
+  with ZipFile(local_manifest_zip.value.path()) as z:
+   assert z.testzip() is None
+   assert z.namelist()==['ready-one.txt','ready-two.txt','filemanifest.json']
+   manifest=json.loads(z.read('filemanifest.json'))
+   assert manifest['version']==1 and manifest['algorithm']=='SHA-256'
+   assert len(manifest['files'])==2
+   for row in manifest['files']:
+    data=z.read(row['path'])
+    assert row['size']==len(data) and row['sha256']==hashlib.sha256(data).hexdigest()
+  expect(a.locator('#queueCount')).to_contain_text('2 selected')
   a.once('dialog',lambda d:d.dismiss()); a.click('#queueRenameZip')
   expect(a.locator('#queueCount')).to_contain_text('2 selected')
   a.once('dialog',lambda d:d.accept()); a.click('#queueRenameZip')
@@ -167,7 +181,8 @@ try:
   expect(packed).to_contain_text('SHA-256 verified',timeout=30000)
   with b.expect_download() as zipped: packed.get_by_role('button',name='Download',exact=True).click()
   with ZipFile(zipped.value.path()) as z:
-   assert z.testzip() is None and z.namelist()==['ready-one.txt','ready-two.txt']
+   assert z.testzip() is None and z.namelist()==['ready-one.txt','ready-two.txt','filemanifest.json']
+   assert json.loads(z.read('filemanifest.json'))==manifest
    assert z.read('ready-one.txt')==b'first' and z.read('ready-two.txt')==b'second'
   import tempfile
   with tempfile.TemporaryDirectory() as temp:

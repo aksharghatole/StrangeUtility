@@ -13,11 +13,37 @@
    const key=name.normalize('NFC').toLowerCase();if(used.has(key))throw Error('Duplicate ZIP entry name: '+name);used.add(key);
   }
  }
+ const MANIFEST_NAME='filemanifest.json',MANIFEST_COUNT=1000,MANIFEST_LIMIT=64*1024*1024;
+ // FileManifest v1 uses the actual archived paths, not the original queue names.
+ function validateManifestEntries(entries){
+  if(!entries.length||entries.length>MANIFEST_COUNT)throw Error('Integrity manifest supports 1–1,000 files.');
+  validateExactNames([...entries.map(e=>e.name),MANIFEST_NAME]);
+  if(entries.some(e=>!(e.blob instanceof Blob)||e.blob.size>MANIFEST_LIMIT))throw Error('Integrity manifest requires files no larger than 64 MiB each.');
+  if(!root.crypto?.subtle)throw Error('Integrity manifest requires HTTPS or localhost.');
+ }
+ async function createManifest(entries,onProgress=()=>{}){
+  validateManifestEntries(entries);
+  const files=[];
+  for(const {name,blob} of entries){
+   const digest=await root.crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+   files.push({path:name,size:blob.size,sha256:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')});
+   onProgress(files.length,entries.length);
+  }
+  files.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+  return {version:1,algorithm:'SHA-256',files};
+ }
  async function makeZip(entries,onProgress=()=>{},options={}){
   if(!Array.isArray(entries)||!entries.length||entries.length>COUNT)throw Error('Select 1–2,000 files.');
   if(entries.some(e=>!(e.blob instanceof Blob)))throw Error('Invalid archive input.');
   if(entries.reduce((n,e)=>n+e.blob.size,0)>CAP)throw Error('ZIP batch limit is 240 MiB.');
   if(options.exactNames)validateExactNames(entries.map(e=>e.name));
+  if(options.manifest){
+   if(!options.exactNames)throw Error('Integrity manifest requires exact archive names.');
+   const manifest=await createManifest(entries,options.onHashProgress);
+   const blob=new Blob([JSON.stringify(manifest,null,2)+'\n'],{type:'application/json'});
+   if(entries.reduce((n,e)=>n+e.blob.size,0)+blob.size>CAP)throw Error('ZIP including manifest exceeds 240 MiB.');
+   entries=[...entries,{name:MANIFEST_NAME,blob}];
+  }
   const local=[],central=[],used=new Set();let offset=0,centralSize=0;
   for(let i=0;i<entries.length;i++){
    const {blob}=entries[i],base=safeName(entries[i].name);let name=base,k=2;
@@ -33,5 +59,5 @@
   const end=header(22);end.u32(0,0x06054b50);end.u16(8,entries.length);end.u16(10,entries.length);end.u32(12,centralSize);end.u32(16,offset);
   return new Blob([...local,...central,end.bytes],{type:'application/zip'});
  }
- if(typeof module!=='undefined'&&module.exports)module.exports={makeZip,safeName,validateExactNames};else root.DeviceBridgeZip={makeZip,validateExactNames};
+ if(typeof module!=='undefined'&&module.exports)module.exports={makeZip,safeName,validateExactNames,validateManifestEntries,createManifest};else root.DeviceBridgeZip={makeZip,validateExactNames,validateManifestEntries};
 })(globalThis);
