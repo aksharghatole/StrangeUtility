@@ -25,3 +25,6 @@ Paperwork reuses the parked layout geometry to create physically sized overlappi
 
 ## Direct conversion follow-up
 A capability-gated CORS response workflow now complements the explicit native form fallback. It uses the same backend, with no new hosting. Production requires a compatible converter deployment; no automatic fallback upload or credentials.
+
+## Existing PDF OCR
+Paperwork reuses PocketScan's pinned English OCR engine for current image-only pages, with explicit reviewed text and undoable invisible-layer export. Existing searchable PDFs are not re-OCRed. OCR assets are loaded from the existing sibling application; no new dependency or service. Offline OCR for this integration is not guaranteed.
