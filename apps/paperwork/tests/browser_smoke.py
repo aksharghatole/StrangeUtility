@@ -397,7 +397,11 @@ def main():
             result=PdfReader(output)
             assert len(result.pages)==2
             assert all(not p.extract_text().strip() for p in result.pages)
-            assert all(len(p.images)==1 and "/Annots" not in p for p in result.pages)
+            for index, rebuilt in enumerate(result.pages):
+                assert len(rebuilt.images)==1, (index, list(rebuilt.images.keys()))
+                assert "/Annots" not in rebuilt, (index, rebuilt.get("/Annots"))
+                assert "/Font" not in rebuilt["/Resources"] or len(rebuilt["/Resources"]["/Font"])==0, index
+                assert "/Metadata" not in rebuilt, index
             assert "/Names" not in result.trailer["/Root"] and "/AcroForm" not in result.trailer["/Root"]
             assert "PRIVATE-METADATA-938" not in str(result.metadata)
             assert b"SECRET-KEY-938" not in output.read_bytes()

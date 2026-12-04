@@ -486,6 +486,9 @@ async function buildRedactedPDF(plan){
    embeddedBytes+=blob.size;if(embeddedBytes>64*1024*1024)throw Error('Redacted copy exceeds the 64 MiB image budget.');
    const image=await out.embedPng(await blob.arrayBuffer()),dest=out.addPage([p.w,p.h]);
    dest.drawImage(image,{x:0,y:0,width:p.w,height:p.h});dest.setRotation(lib.degrees((p.extra+360)%360));
+   // pdf-lib normalizes page dictionaries during drawing, including an empty Annots array.
+   // This is a deliberately image-only document: remove the generated annotation key.
+   dest.node.delete(lib.PDFName.of('Annots'));
   }finally{canvas.width=0;canvas.height=0}
  }
  const bytes=await out.save();if(bytes.byteLength>64*1024*1024)throw Error('Redacted copy exceeds 64 MiB.');
@@ -512,6 +515,7 @@ function finishShare(job,message,error=false){
 }
 function sendPreparedShare(job){
  if(pendingShare!==job||!job.ready||!job.bytes||job.sent)return;
+ if(hasRedactions()){finishShare(job,'Pending ordinary share cancelled because redaction marks exist.',true);return}
  try{if(job.popup.closed)throw Error('DeviceBridge tab closed.');const bytes=job.bytes;job.sent=true;job.bytes=null;job.popup.postMessage({type:'strangeutility:pdf',id:job.id,name:job.name,bytes},BRIDGE_ORIGIN,[bytes]);status('PDF sent to the DeviceBridge tab for review. Waiting for acknowledgment…')}
  catch(e){finishShare(job,e.message+' Use Save PDF for manual sharing.',true)}
 }
