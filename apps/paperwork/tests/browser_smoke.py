@@ -69,6 +69,18 @@ def main():
             page.locator("#closeWorkspaceTools").click()
             open_pdf(page, original)
             wait_render(page, "1 / 2")
+            # A suite link opens a fresh tab without unloading the in-memory PDF.
+            peer = "https://aksharghatole.github.io/StrangeUtility/apps/blind/"
+            desktop.route(peer, lambda route: route.fulfill(status=200, content_type="text/html", body="<title>Navigation test</title>"))
+            with desktop.expect_page() as opened:
+                page.get_by_role("navigation", name="StrangeUtility products").get_by_role("link", name="Blind (opens in new tab)").click()
+            popup = opened.value
+            popup.wait_for_load_state()
+            assert popup.url == peer
+            assert popup.evaluate("window.opener === null")
+            popup.close()
+            wait_render(page, "1 / 2")
+            expect(page.locator("#count")).to_have_text("2")
             page.locator("#documentTools").click()
             expect(page.locator("#workspaceSummary")).to_contain_text("2 pages")
             page.locator("#pageRange").fill("3")
