@@ -361,6 +361,61 @@ def main():
             with ocr_page.expect_download(timeout=60000) as batch_undo:
                 ocr_page.locator("#export").click()
             assert [p.extract_text().strip() for p in PdfReader(batch_undo.value.path()).pages]==["","Already searchable",""]
+            # Permanent redaction creates a fresh image-only PDF, not an overlay on source objects.
+            redact_page=desktop.new_page()
+            ready(redact_page,url)
+            sensitive=folder/"sensitive-source.pdf"
+            pdf=canvas.Canvas(str(sensitive),pagesize=(420,560))
+            pdf.setTitle("PRIVATE-METADATA-938")
+            pdf.setFont("Helvetica",18)
+            pdf.drawString(40,480,"SECRET-KEY-938")
+            pdf.drawString(40,380,"PUBLIC REFERENCE")
+            pdf.showPage()
+            pdf.drawString(40,480,"SECOND PAGE")
+            pdf.showPage()
+            pdf.save()
+            open_pdf(redact_page,sensitive)
+            redact_page.locator('[data-tool="redact"]').click()
+            box=redact_page.locator("#marks").bounding_box()
+            assert box
+            redact_page.mouse.move(box["x"]+box["width"]*30/420,box["y"]+box["height"]*55/560)
+            redact_page.mouse.down()
+            redact_page.mouse.move(box["x"]+box["width"]*240/420,box["y"]+box["height"]*92/560,steps=8)
+            redact_page.mouse.up()
+            expect(redact_page.locator("#marks g")).to_have_count(1)
+            expect(redact_page.locator("#export")).to_be_disabled()
+            expect(redact_page.locator("#extract")).to_be_disabled()
+            redact_page.locator("#documentTools").click()
+            expect(redact_page.locator("#exportRange")).to_be_disabled()
+            expect(redact_page.locator("#shareRange")).to_be_disabled()
+            redact_page.locator("#redactExport").click()
+            expect(redact_page.locator("#downloadRedacted")).to_be_disabled()
+            redact_page.locator("#redactConfirm").check()
+            with redact_page.expect_download(timeout=60000) as redacted:
+                redact_page.locator("#downloadRedacted").click()
+            output=redacted.value.path()
+            result=PdfReader(output)
+            assert len(result.pages)==2
+            assert all(not p.extract_text().strip() for p in result.pages)
+            for index, rebuilt in enumerate(result.pages):
+                assert len(rebuilt.images)==1, (index, list(rebuilt.images.keys()))
+                assert "/Annots" not in rebuilt, (index, rebuilt.get("/Annots"))
+                assert "/Font" not in rebuilt["/Resources"] or len(rebuilt["/Resources"]["/Font"])==0, index
+                assert "/Metadata" not in rebuilt, index
+            assert "/Names" not in result.trailer["/Root"] and "/AcroForm" not in result.trailer["/Root"]
+            assert "PRIVATE-METADATA-938" not in str(result.metadata)
+            assert b"SECRET-KEY-938" not in output.read_bytes()
+            im=result.pages[0].images[0].image.convert("RGB")
+            x0,y0=int(im.width*40/420),int(im.height*60/560)
+            x1,y1=int(im.width*230/420),int(im.height*90/560)
+            assert im.crop((x0,y0,x1,y1)).getextrema()==((0,0),(0,0),(0,0))
+            assert im.crop((int(im.width*30/420),int(im.height*160/560),int(im.width*250/420),int(im.height*190/560))).getextrema()[0][0]<255
+            redact_page.locator("#undo").click()
+            expect(redact_page.locator("#export")).to_be_enabled()
+            with redact_page.expect_download(timeout=60000) as original_export:
+                redact_page.locator("#export").click()
+            assert "SECRET-KEY-938" in PdfReader(original_export.value.path()).pages[0].extract_text()
+            redact_page.close()
             ocr_context.close()
             desktop.close()
             mobile = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
