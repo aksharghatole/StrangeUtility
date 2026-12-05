@@ -34,6 +34,10 @@ def main():
                 {hex:'invalid',name:'Invalid'}
             ]))""")
             page.goto(url)
+            suite = page.get_by_role("navigation", name="StrangeUtility products")
+            expect(suite).to_be_visible()
+            expect(suite.get_by_role("link")).to_have_count(3)
+            assert suite.evaluate("el => el.scrollWidth <= el.clientWidth")
             expect(page.locator("#saved")).to_contain_text("Legacy sample")
             assert page.evaluate("(key) => JSON.parse(localStorage.getItem(key)).length", KEY) == 1
             assert page.evaluate("JSON.parse(localStorage.getItem('colour-lens')).length") == 2
@@ -133,7 +137,7 @@ def main():
             expect(page.locator("#camera")).to_have_text("Open camera")
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             assert page.evaluate("navigator.serviceWorker.controller.scriptURL").endswith("/apps/blind/sw.js")
-            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v6'))")
+            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v7'))")
             context.set_offline(True)
             page.reload(wait_until="load")
             expect(page.locator("#count")).to_have_text("(3)")

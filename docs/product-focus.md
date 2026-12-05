@@ -31,3 +31,6 @@ Paperwork reuses PocketScan's pinned English OCR engine for current image-only p
 
 ## Redacted-copy export
 Paperwork adds explicit redaction marks and a separate image-only PDF reconstruction workflow. Original PDF objects are not copied. Normal export and sharing are blocked while any mark remains; user confirmation and review are required. No source mutation or service changes. This mode sacrifices text search and vector quality and is limited to marked content; not a guarantee that every sensitive detail is covered.
+
+## Flagship web navigation
+Each flagship web interface exposes direct links to the other two products and the portal. Links open in separate tabs without an opener or referrer to protect in-memory edits, camera workflows and transfer rooms. Blind's isolated Android WebView keeps browser-only navigation hidden; no native permission changes. Paperwork's generated shell digest and the other web cache versions refresh the links. Existing hosted destinations remain unchanged; the DeviceBridge interface change requires its own deployed backend version.
