@@ -37,3 +37,6 @@ Each flagship web interface exposes direct links to the other two products and t
 
 ## Paperwork mobile page drawer
 The page switcher remains visible while editing tools scroll. Its mobile drawer marks the current page, enlarges page actions and returns focus to the switcher when closed by selection, Escape, the Close button or an outside tap. The document surface is inert while the drawer is open; rotating to a desktop-width layout resets the drawer. Browser regressions cover narrow screens, focus and selection without changing PDF contents. Physical phone validation remains outstanding.
+
+## Blind background camera privacy
+When the web app is hidden or navigated away from, it stops live capture and speech. Pending camera permission results are discarded and any late stream is released. Returning to the app does not restart the camera; explicitly opening it is required. Frozen and uploaded images remain available when switching tabs. Browser regressions use simulated visibility transitions and Chromium's fake camera; physical-device validation remains outstanding.
