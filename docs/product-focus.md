@@ -40,3 +40,6 @@ The page switcher remains visible while editing tools scroll. Its mobile drawer 
 
 ## Blind background camera privacy
 When the web app is hidden or navigated away from, it stops live capture and speech. Pending camera permission results are discarded and any late stream is released. Returning to the app does not restart the camera; explicitly opening it is required. Frozen and uploaded images remain available when switching tabs. Browser regressions use simulated visibility transitions and Chromium's fake camera; physical-device validation remains outstanding.
+
+## DeviceBridge queue ordering
+The send queue supports explicit Up/Down controls with boundary states and keyboard focus retained on the moved file. Transfer order, sequential numbering and renamed ZIP entry order follow the queue. Reordering invalidates old rename previews so the user reviews the new order before applying or packaging. Original files are unchanged. Narrow-screen and archive byte regressions cover the workflow; hosted backend remains unchanged until an approved cutover.

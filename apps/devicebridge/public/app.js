@@ -404,7 +404,20 @@ async function packRenamedQueue(replaceQueue){
 $('downloadRenameZip').onclick=()=>packRenamedQueue(false);
 $('queueRenameZip').onclick=()=>packRenamedQueue(true);renameZipReady=true;
 $('restoreRename').onclick=()=>{queued=queued.map(f=>originalNames.get(f)||f);renderQueue();$('renameStatus').textContent='Original filenames restored in the queue.'};
-function renderQueue(){invalidateRename();$('queueCount').textContent=queued.length?queued.length+' selected · '+fmt(queued.reduce((n,f)=>n+f.size,0)):'No files selected';$('clearQueue').disabled=!queued.length;$('queue').replaceChildren();queued.forEach((f,i)=>{let row=el('div','queued');row.append(el('span','',f.name+' · '+fmt(f.size)),btn('Remove',()=>{queued.splice(i,1);renderQueue();},'ghost'));$('queue').append(row);});updateButtons();}
+function moveQueueItem(index,step){
+ const next=index+step;if(index<0||index>=queued.length||next<0||next>=queued.length)return;
+ const file=queued[index];[queued[index],queued[next]]=[queued[next],queued[index]];
+ renderQueue();const row=$('queue').children[next],preferred=row.querySelector(step<0?'.queue-up':'.queue-down'),alternate=row.querySelector(step<0?'.queue-down':'.queue-up');
+ (preferred.disabled?alternate:preferred).focus();notice('Moved '+file.name+' to position '+(next+1)+' of '+queued.length+'.');
+}
+function renderQueue(){
+ invalidateRename();$('queueCount').textContent=queued.length?queued.length+' selected · '+fmt(queued.reduce((n,f)=>n+f.size,0)):'No files selected';$('clearQueue').disabled=!queued.length;$('queue').replaceChildren();
+ queued.forEach((f,i)=>{
+  const row=el('div','queued'),actions=el('div','queue-actions'),up=btn('↑ Up',()=>moveQueueItem(i,-1),'ghost queue-up'),down=btn('↓ Down',()=>moveQueueItem(i,1),'ghost queue-down'),remove=btn('Remove',()=>{queued.splice(i,1);renderQueue();},'ghost');
+  up.disabled=i===0;down.disabled=i===queued.length-1;up.setAttribute('aria-label','Move '+f.name+' up from position '+(i+1));down.setAttribute('aria-label','Move '+f.name+' down from position '+(i+1));remove.setAttribute('aria-label','Remove '+f.name+' from position '+(i+1));
+  actions.append(up,down,remove);row.append(el('span','',f.name+' · '+fmt(f.size)),actions);$('queue').append(row);
+ });updateButtons();
+}
 $('camera').onchange=e=>{addFiles(e.target.files);e.target.value='';};
 $('files').onchange=e=>{addFiles(e.target.files);e.target.value='';};for(let ev of ['dragenter','dragover','dragleave','drop'])$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.toggle('drag',ev==='dragenter'||ev==='dragover');if(ev==='drop')addFiles(e.dataTransfer.files);});
 function activity(title,subtitle){$('activity').querySelector('.empty')?.remove();let row=el('div','item'),info=el('div'),status=el('small','',subtitle),actions=el('div','actions');info.append(el('strong','',title),status);row.append(info,actions);$('activity').prepend(row);let a={row,info,status,actions,done:false};activities.add(a);filterActivity();return a;}
