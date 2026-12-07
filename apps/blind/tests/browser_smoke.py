@@ -135,9 +135,49 @@ def main():
             page.locator("#freeze").click()
             expect(page.locator("#status")).to_contain_text("Camera frame frozen")
             expect(page.locator("#camera")).to_have_text("Open camera")
+            # Simulate the visibility transition deterministically, with real fake-camera tracks.
+            page.evaluate("""() => {
+                window.setBackground = hidden => {
+                    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+                    document.dispatchEvent(new Event('visibilitychange'));
+                };
+            }""")
+            page.evaluate("setBackground(true)")
+            expect(page.locator("#stageLabel")).to_have_text("Still image")
+            page.evaluate("setBackground(false)")
+            page.locator("#camera").click()
+            expect(page.locator("#camera")).to_have_text("Stop camera", timeout=20000)
+            page.evaluate("""() => {
+                window.testTracks = document.querySelector('video').srcObject.getTracks();
+                setBackground(true);
+            }""")
+            expect(page.locator("#camera")).to_have_text("Open camera")
+            expect(page.locator("#stageLabel")).to_have_text("Ready")
+            expect(page.locator("#status")).to_contain_text("Camera stopped in background")
+            assert page.evaluate("testTracks.every(track => track.readyState === 'ended')")
+            page.evaluate("setBackground(false)")
+            assert page.evaluate("document.querySelector('video').srcObject === null")
+            # Permission may resolve after the tab was hidden; never attach that stream.
+            page.evaluate("""() => {
+                const devices = navigator.mediaDevices;
+                const original = devices.getUserMedia.bind(devices);
+                devices.getUserMedia = async options => {
+                    const incoming = await original(options);
+                    window.pendingTracks = incoming.getTracks();
+                    return new Promise(resolve => { window.resolveCamera = () => resolve(incoming); });
+                };
+            }""")
+            page.locator("#camera").click()
+            page.wait_for_function("typeof window.resolveCamera === 'function'")
+            page.evaluate("setBackground(true)")
+            page.evaluate("setBackground(false)")
+            page.evaluate("resolveCamera()")
+            page.wait_for_function("pendingTracks.every(track => track.readyState === 'ended')")
+            expect(page.locator("#camera")).to_have_text("Open camera")
+            assert page.evaluate("document.querySelector('video').srcObject === null")
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             assert page.evaluate("navigator.serviceWorker.controller.scriptURL").endswith("/apps/blind/sw.js")
-            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v7'))")
+            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v8'))")
             context.set_offline(True)
             page.reload(wait_until="load")
             expect(page.locator("#count")).to_have_text("(3)")
