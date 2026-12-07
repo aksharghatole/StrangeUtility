@@ -42,3 +42,28 @@ test('main portal exposes exactly the three flagship products', () => {
   assert.equal(activeProductLinks([{id:'new-tool', name:'New tool', path:'apps/new-tool/', status:'stable'}]).length, 0);
   assert.match(readFileSync('portal/portal.js','utf8'), /activeProductLinks\(await response\.json\(\)\)/);
 });
+
+test('flagship web navigation links to the other products and portal in separate, isolated tabs', () => {
+  const registry = JSON.parse(readFileSync('registry.json', 'utf8'));
+  const root = 'https://aksharghatole.github.io/StrangeUtility/';
+  const appFiles = {paperwork:'apps/paperwork/index.html',blind:'apps/blind/index.html',devicebridge:'apps/devicebridge/public/index.html'};
+  const products = registry.filter(app => Object.hasOwn(appFiles, app.id));
+  assert.equal(products.length, 3);
+  for (const app of products) {
+    const html = readFileSync(appFiles[app.id], 'utf8');
+    const nav = html.match(/<nav class="suite-nav"[^>]*>(.*?)<\/nav>/s);
+    assert.ok(nav, app.id);
+    assert.match(nav[0], /aria-label="StrangeUtility products"/);
+    const anchors = [...nav[1].matchAll(/<a\s+([^>]+)>/g)].map(match => match[1]);
+    const expected = [root, ...products.filter(peer => peer.id !== app.id).map(peer => peer.existingUrl || root + peer.path)];
+    assert.deepEqual(anchors.map(a => a.match(/href="([^"]+)"/)?.[1]).sort(), expected.sort());
+    for (const attrs of anchors) {
+      assert.match(attrs, /target="_blank"/);
+      assert.match(attrs, /rel="noopener noreferrer"/);
+      assert.match(attrs, /aria-label="[^"]+\(opens in new tab\)"/);
+    }
+  }
+  const blind = readFileSync(appFiles.blind, 'utf8');
+  assert.match(blind, /id="suiteNav" hidden/);
+  assert.match(blind, /if\(!window\.BlindNative\)\{\s*\$\('suiteNav'\)\.hidden=false/);
+});

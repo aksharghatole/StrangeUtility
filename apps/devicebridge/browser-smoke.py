@@ -12,6 +12,10 @@ try:
    x.on('request',lambda req: event_requests.append(req.url) if '/api/events?' in req.url else None)
    x.on('pageerror',lambda e:print('PAGE ERROR',e))
    x.goto('http://localhost:3418')
+   suite=x.get_by_role('navigation',name='StrangeUtility products')
+   expect(suite).to_be_visible()
+   expect(suite.get_by_role('link')).to_have_count(3)
+   assert suite.evaluate('el => el.scrollWidth <= el.clientWidth')
   import hashlib
   expected=hashlib.sha256(b'hello').hexdigest()
   a.set_input_files('#integrityFile',{'name':'hash.txt','mimeType':'text/plain','buffer':b'hello'})
