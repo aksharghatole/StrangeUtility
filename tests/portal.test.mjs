@@ -36,3 +36,12 @@ test('main has no active duplicate app source or app build workflows', () => {
   assert.match(workflow, /path: legacy/);
   assert.match(workflow, /PORTAL_ROOT=legacy\/site node --test tests\/portal.test.mjs/);
 });
+
+test('launcher supports touch targets, keyboard focus and reduced motion', () => {
+  const css = read('packages/ui/portal.css');
+  assert.match(css, /\.launch-link\s*\{[^}]*min-height:\s*44px/);
+  assert.match(css, /@media \(hover: hover\) and \(pointer: fine\)/);
+  assert.match(css, /\.app-card:focus-within/);
+  assert.match(css, /:focus-visible\s*\{[^}]*outline:/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.app-card:hover\s*\{\s*transform: none;/);
+});
