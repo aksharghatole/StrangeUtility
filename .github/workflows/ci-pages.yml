@@ -22,13 +22,26 @@ jobs:
       artifact_name: ${{ steps.name.outputs.artifact_name }}
     steps:
       - uses: actions/checkout@v4
+      # Read-only compatibility build from the immutable pre-cutover snapshot.
+      - name: Check out frozen legacy apps
+        uses: actions/checkout@v4
+        with:
+          ref: c88d87b2771553a0007cbde1cbc5faeee3b03268
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python apps/paperwork/prepare_vendor.py
+        working-directory: legacy
       - run: python apps/pocketscan/prepare_vendor.py
+        working-directory: legacy
       - run: npm install --prefix /tmp/dataforge-vendor --ignore-scripts --no-audit --no-fund exceljs@4.4.0
-      - name: Stage static application directory
+      - name: Stage frozen legacy routes
+        working-directory: legacy
         run: |
           mkdir -p site/apps/paperwork site/apps/blind site/apps/tabledelta site/apps/wavecut site/apps/slotweave site/apps/dataforge site/packages/ui site/portal
           cp index.html registry.json site/
@@ -61,6 +74,11 @@ jobs:
           mkdir -p site/apps/valuelens
           cp apps/valuelens/index.html apps/valuelens/core.mjs site/apps/valuelens/
           python scripts/check-pages.py site
+      - name: Overlay the standalone launcher
+        run: |
+          cp index.html registry.json legacy/site/
+          cp packages/ui/portal.css legacy/site/packages/ui/
+          PORTAL_ROOT=legacy/site node --test tests/portal.test.mjs
       - name: Set artifact name
         id: name
         run: echo "artifact_name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
@@ -68,7 +86,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: ${{ steps.name.outputs.artifact_name }}
-          path: site
+          path: legacy/site
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [verify, package]
