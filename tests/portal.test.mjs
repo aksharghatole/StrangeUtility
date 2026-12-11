@@ -98,7 +98,43 @@ test('portal keeps built-in links on registry failure or incomplete response and
   message.hidden = true;
   await renderPortal(doc, async () => ({ ok: true, json: async () => [registry[0], {...registry[0], name: 'Duplicate'}, registry[1]] }));
   assert.equal(message.hidden, false);
+  // A complete registry alone cannot authorize a new launch destination.
+  const changed = registry.map(app => app.id === 'paperwork'
+    ? { ...app, path: undefined, existingUrl: 'https://example.com/paperwork/' }
+    : app);
   message.hidden = true;
+  await renderPortal(doc, async () => ({ ok: true, json: async () => changed }));
+  assert.equal(message.hidden, false);
+  assert.match(message.textContent, /does not match this page/);
+  const renamed = registry.map(app => app.id === 'blind' ? { ...app, name: 'Other name' } : app);
+  message.hidden = true;
+  await renderPortal(doc, async () => ({ ok: true, json: async () => renamed }));
+  assert.equal(message.hidden, false);
+  // Recover automatically when the matching registry becomes available again.
   await renderPortal(doc, async () => ({ ok: true, json: async () => registry }));
   assert.equal(message.hidden, true);
+});
+
+
+test('a matching registry can refresh descriptions without redirecting products', async () => {
+  const registry = JSON.parse(readFileSync('registry.json', 'utf8'));
+  const links = activeProductLinks(registry);
+  const cards = links.map(app => ({ querySelector(selector) {
+    return selector === '.launch-link'
+      ? { firstChild: { textContent: app.name }, getAttribute: () => app.href }
+      : { textContent: app.description };
+  } }));
+  const message = { hidden: false, textContent: '' };
+  let replacement;
+  const list = { querySelectorAll: () => cards, replaceChildren: fragment => { replacement = fragment; } };
+  const node = tag => ({ tag, children: [], append(...children) { this.children.push(...children); }, setAttribute() {} });
+  const doc = {
+    querySelector: selector => selector === '#apps' ? list : message,
+    createDocumentFragment: () => node('fragment'), createElement: node
+  };
+  const changed = registry.map(app => app.id === 'paperwork' ? { ...app, description: 'Updated description.' } : app);
+  await renderPortal(doc, async () => ({ ok: true, json: async () => changed }));
+  assert.equal(message.hidden, true);
+  assert.equal(replacement.children[0].children[1].textContent, 'Updated description.');
+  assert.deepEqual(replacement.children.map(card => card.children[0].href), links.map(app => app.href));
 });
