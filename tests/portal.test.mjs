@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { launchLinks, activeProductLinks } from '../portal/portal.js';
+import { launchLinks, activeProductLinks, renderPortal } from '../portal/portal.js';
 
 test('portal exposes only launchable app destinations', () => {
   const links = launchLinks([
@@ -22,7 +22,7 @@ test('portal exposes only launchable app destinations', () => {
 test('portal cards show launch links and short descriptions without filters or extra navigation', () => {
   const html = readFileSync('index.html', 'utf8');
   const source = readFileSync('portal/portal.js', 'utf8');
-  assert.match(html, /<section id="apps" class="app-list" aria-label="Apps"><\/section>/);
+  assert.match(html, /<section id="apps" class="app-list" aria-label="Apps">/);
   assert.match(source, /description\.textContent = app\.description/);
   assert.match(source, /rawDescription\.slice\(0, 137\)/);
   assert.doesNotMatch(html, /source and issues|search applications|category/i);
@@ -40,7 +40,7 @@ test('main portal exposes exactly the three flagship products', () => {
   assert.deepEqual(activeProductLinks(registry).map(app => app.name), ['Paperwork', 'Blind', 'DeviceBridge']);
   assert.equal(activeProductLinks(null).length, 0);
   assert.equal(activeProductLinks([{id:'new-tool', name:'New tool', path:'apps/new-tool/', status:'stable'}]).length, 0);
-  assert.match(readFileSync('portal/portal.js','utf8'), /activeProductLinks\(await response\.json\(\)\)/);
+  assert.match(readFileSync('portal/portal.js','utf8'), /activeProductLinks\(registry\)/);
 });
 
 test('flagship web navigation links to the other products and portal in separate, isolated tabs', () => {
@@ -66,4 +66,39 @@ test('flagship web navigation links to the other products and portal in separate
   const blind = readFileSync(appFiles.blind, 'utf8');
   assert.match(blind, /id="suiteNav" hidden/);
   assert.match(blind, /if\(!window\.BlindNative\)\{\s*\$\('suiteNav'\)\.hidden=false/);
+});
+
+test('initial HTML has exactly the registry-approved launch links without JavaScript', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const links = [...html.matchAll(/<a class="launch-link" href="([^"]+)">([^<]+)<span[^>]*>[^<]*<\/span><\/a>\s*<p class="app-description">([^<]+)<\/p>/g)]
+    .map(([, href, name, description]) => ({ name, description, href }));
+  assert.deepEqual(links, activeProductLinks(JSON.parse(readFileSync('registry.json', 'utf8'))));
+});
+
+test('portal keeps built-in links on registry failure or incomplete response and does not replace identical links', async () => {
+  const registry = JSON.parse(readFileSync('registry.json', 'utf8'));
+  const links = activeProductLinks(registry);
+  const message = { hidden: true, textContent: '' };
+  const cards = links.map(app => ({ querySelector(selector) {
+    return selector === '.launch-link'
+      ? { firstChild: { textContent: app.name }, getAttribute: () => app.href }
+      : { textContent: app.description };
+  } }));
+  const list = {
+    querySelectorAll: () => cards,
+    replaceChildren: () => assert.fail('Built-in links must be preserved')
+  };
+  const doc = { querySelector: selector => selector === '#apps' ? list : message };
+  await renderPortal(doc, async () => { throw new Error('offline'); });
+  assert.equal(message.hidden, false);
+  assert.match(message.textContent, /built-in launch links/);
+  message.hidden = true;
+  await renderPortal(doc, async () => ({ ok: true, json: async () => [registry[0]] }));
+  assert.equal(message.hidden, false);
+  message.hidden = true;
+  await renderPortal(doc, async () => ({ ok: true, json: async () => [registry[0], {...registry[0], name: 'Duplicate'}, registry[1]] }));
+  assert.equal(message.hidden, false);
+  message.hidden = true;
+  await renderPortal(doc, async () => ({ ok: true, json: async () => registry }));
+  assert.equal(message.hidden, true);
 });
