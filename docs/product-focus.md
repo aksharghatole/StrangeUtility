@@ -43,3 +43,8 @@ When the web app is hidden or navigated away from, it stops live capture and spe
 
 ## DeviceBridge queue ordering
 The send queue supports explicit Up/Down controls with boundary states and keyboard focus retained on the moved file. Transfer order, sequential numbering and renamed ZIP entry order follow the queue. Reordering invalidates old rename previews so the user reviews the new order before applying or packaging. Original files are unchanged. Narrow-screen and archive byte regressions cover the workflow; hosted backend remains unchanged until an approved cutover.
+
+## Standalone migration review — 2026-12-11
+The standalone repositories are now progressing independently. Checked Paperwork main `e372a13` (OCR/scanner/conversion migration, successful PDF/regression and Pages jobs), Blind main `39c2a23` (background camera privacy, successful APK/Pages jobs), and DeviceBridge main `2cbe631` (v2.2, successful server/browser jobs). These checks are not a cross-repository parity or physical-device sign-off. The standalone Paperwork and Blind migration plans still require explicit review before changing live launch destinations. DeviceBridge's hosted URL already points to its standalone service; this review does not modify or redeploy it.
+
+The portal now contains exactly three built-in launch links, usable without JavaScript or a working registry request. Automated tests keep them synchronized with the currently approved registry and prevent an incomplete response from replacing a usable launcher. Existing paths, sources and archived/parked work are preserved. When standalone parity and deployment are confirmed, update the registry and built-in links together; retain legacy paths for rollback and storage migration.

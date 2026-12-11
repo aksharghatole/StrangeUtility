@@ -32,31 +32,40 @@ export function activeProductLinks(registry) {
   return launchLinks(registry.filter(app => app && ACTIVE_PRODUCTS.includes(app.id)));
 }
 
-async function renderPortal() {
-  const list = document.querySelector('#apps');
-  const message = document.querySelector('#message');
+export async function renderPortal(doc = document, request = fetch) {
+  const list = doc.querySelector('#apps');
+  const message = doc.querySelector('#message');
 
   try {
-    const response = await fetch(new URL('../registry.json', import.meta.url));
+    const response = await request(new URL('../registry.json', import.meta.url));
     if (!response.ok) throw new Error('Registry unavailable');
 
-    const links = activeProductLinks(await response.json());
-    const fragment = document.createDocumentFragment();
+    const registry = await response.json();
+    const links = activeProductLinks(registry);
+    // Never replace usable built-in links with missing, repeated or invalid products.
+    if (!Array.isArray(registry) || ACTIVE_PRODUCTS.some(id => registry.filter(app => app?.id === id).length !== 1) || links.length !== ACTIVE_PRODUCTS.length) throw new Error('Incomplete registry');
+    const current = [...list.querySelectorAll('.app-card')].map(card => ({
+      name: card.querySelector('.launch-link').firstChild.textContent,
+      description: card.querySelector('.app-description').textContent,
+      href: card.querySelector('.launch-link').getAttribute('href')
+    }));
+    if (JSON.stringify(current) === JSON.stringify(links)) return;
+    const fragment = doc.createDocumentFragment();
     for (const app of links) {
-      const card = document.createElement('article');
+      const card = doc.createElement('article');
       card.className = 'app-card';
-      const link = document.createElement('a');
+      const link = doc.createElement('a');
       link.className = 'launch-link';
       link.href = app.href;
       link.textContent = app.name;
 
-      const arrow = document.createElement('span');
+      const arrow = doc.createElement('span');
       arrow.className = 'arrow';
       arrow.setAttribute('aria-hidden', 'true');
       arrow.textContent = '↗';
       link.append(arrow);
 
-      const description = document.createElement('p');
+      const description = doc.createElement('p');
       description.className = 'app-description';
       description.textContent = app.description;
 
@@ -64,11 +73,10 @@ async function renderPortal() {
       fragment.append(card);
     }
 
-    if (links.length === 0) throw new Error('No app launch links are available.');
     list.replaceChildren(fragment);
   } catch {
     message.hidden = false;
-    message.textContent = 'Could not load the app launch links. Reload the page or check the server.';
+    message.textContent = 'Using the built-in launch links. The live registry could not be loaded.';
   }
 }
 
