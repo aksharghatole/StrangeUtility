@@ -24,6 +24,8 @@ def main():
             folder = Path(directory)
             photo = folder / "red.png"
             Image.new("RGB", (80, 80), (255, 0, 0)).save(photo)
+            transparent = folder / "transparent.png"
+            Image.new("RGBA", (80, 80), (0, 0, 0, 0)).save(transparent)
             browser = p.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
             context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, accept_downloads=True)
             context.grant_permissions(["camera"], origin=origin)
@@ -41,9 +43,22 @@ def main():
             expect(page.locator("#saved")).to_contain_text("Legacy sample")
             assert page.evaluate("(key) => JSON.parse(localStorage.getItem(key)).length", KEY) == 1
             assert page.evaluate("JSON.parse(localStorage.getItem('colour-lens')).length") == 2
+            page.evaluate("""() => {
+                window.spoken = [];
+                speechSynthesis.speak = utterance => spoken.push(utterance.text);
+                speechSynthesis.cancel = () => {};
+            }""")
+            expect(page.locator("#sampleState")).to_contain_text("No current colour")
+            for selector in ["#speak", "#save", "#copyAll", "#captureFg", "#captureBg", "#setGarmentA", "#setGarmentB", "#assistSpeak", "[data-code=hex]"]:
+                expect(page.locator(selector)).to_be_disabled()
+            page.evaluate("speakColour()")
+            assert page.evaluate("spoken.length") == 0
             page.locator("#manualHex").fill("#0F0")
             page.locator("#lookup").click()
             expect(page.locator("#hex")).to_have_text("#00FF00", ignore_case=True)
+            expect(page.locator("#sampleState")).to_contain_text("Manual colour")
+            page.locator("#speak").click()
+            assert page.evaluate("spoken.length") == 1
             page.locator("#save").click()
             expect(page.locator("#count")).to_have_text("(2)")
             page.locator("#save").click()
@@ -129,9 +144,31 @@ def main():
             page.locator("#setGarmentB").click()
             expect(page.locator("#speakOutfit")).to_be_enabled()
             expect(page.locator("#outfitResult")).to_contain_text("Brightness contrast")
+            page.locator("#photo").set_input_files(str(transparent))
+            expect(page.locator("#sampleState")).to_contain_text("Transparent area")
+            expect(page.locator("#speak")).to_be_disabled()
+            expect(page.locator("#save")).to_be_disabled()
+            expect(page.locator("#captureFg")).to_be_disabled()
+            expect(page.locator("#setGarmentA")).to_be_disabled()
+            expect(page.locator("#speakOutfit")).to_be_enabled()
+            page.locator("#autoSpeak").check()
+            page.evaluate("speakColour(true)")
+            assert page.evaluate("spoken.length") == 1
+            page.locator("#autoSpeak").uncheck()
+            page.locator("#clearView").click()
+            expect(page.locator("#sampleState")).to_contain_text("Image cleared")
+            page.evaluate("""() => {
+                window.originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+                navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied','NotAllowedError'); };
+            }""")
+            page.locator("#camera").click()
+            expect(page.locator("#status")).to_contain_text("Permission denied")
+            expect(page.locator("#speak")).to_be_disabled()
+            page.evaluate("() => { navigator.mediaDevices.getUserMedia = originalGetUserMedia; }")
             page.locator("#camera").click()
             expect(page.locator("#camera")).to_have_text("Stop camera", timeout=20000)
             expect(page.locator("#freeze")).to_be_enabled()
+            expect(page.locator("#sampleState")).to_contain_text("Camera sample", timeout=15000)
             page.locator("#freeze").click()
             expect(page.locator("#status")).to_contain_text("Camera frame frozen")
             expect(page.locator("#camera")).to_have_text("Open camera")
@@ -154,6 +191,8 @@ def main():
             expect(page.locator("#camera")).to_have_text("Open camera")
             expect(page.locator("#stageLabel")).to_have_text("Ready")
             expect(page.locator("#status")).to_contain_text("Camera stopped in background")
+            expect(page.locator("#speak")).to_be_disabled()
+            expect(page.locator("#sampleState")).to_contain_text("Camera stopped in background")
             assert page.evaluate("testTracks.every(track => track.readyState === 'ended')")
             page.evaluate("setBackground(false)")
             assert page.evaluate("document.querySelector('video').srcObject === null")
@@ -169,6 +208,8 @@ def main():
             }""")
             page.locator("#camera").click()
             page.wait_for_function("typeof window.resolveCamera === 'function'")
+            expect(page.locator("#sampleState")).to_contain_text("Waiting for camera permission")
+            expect(page.locator("#speak")).to_be_disabled()
             page.evaluate("setBackground(true)")
             page.evaluate("setBackground(false)")
             page.evaluate("resolveCamera()")
@@ -177,7 +218,7 @@ def main():
             assert page.evaluate("document.querySelector('video').srcObject === null")
             page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=30000)
             assert page.evaluate("navigator.serviceWorker.controller.scriptURL").endswith("/apps/blind/sw.js")
-            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v8'))")
+            assert page.evaluate("caches.keys().then(keys => keys.includes('strangeutility-blind-v9'))")
             context.set_offline(True)
             page.reload(wait_until="load")
             expect(page.locator("#count")).to_have_text("(3)")
