@@ -65,6 +65,21 @@ try:
   a.locator('#renamePanel summary').click()
   a.fill('#renameFind','a'); a.fill('#renameReplace','b'); a.click('#previewRename')
   expect(a.locator('#renameStatus')).to_contain_text('2 errors'); expect(a.locator('#applyRename')).to_be_disabled()
+  a.fill('#renameFind',''); a.fill('#renameReplace',''); a.check('#renameNumbered'); a.click('#previewRename')
+  expect(a.locator('#renameResults .rename-row').first).to_contain_text('a_001.txt')
+  expect(a.get_by_role('button',name='Move a.txt up from position 1')).to_be_disabled()
+  a.get_by_role('button',name='Move b.txt up from position 2').click()
+  expect(a.locator('#queue .queued').first).to_contain_text('b.txt')
+  expect(a.get_by_role('button',name='Move b.txt down from position 1')).to_be_focused()
+  expect(a.locator('#applyRename')).to_be_disabled()
+  expect(a.locator('#queueRenameZip')).to_be_disabled()
+  a.click('#previewRename')
+  expect(a.locator('#renameResults .rename-row').first).to_contain_text('b_001.txt')
+  expect(a.locator('#renameResults .rename-row').nth(1)).to_contain_text('a_002.txt')
+  a.get_by_role('button',name='Move b.txt down from position 1').click()
+  expect(a.locator('#queue .queued').first).to_contain_text('a.txt')
+  expect(a.locator('#applyRename')).to_be_disabled()
+  a.uncheck('#renameNumbered')
   a.click('#clearQueue')
   a.set_input_files('#files',{'name':'source.bin','mimeType':'application/octet-stream','buffer':payload})
   a.fill('#renameFind','source'); a.fill('#renameReplace','test'); a.click('#previewRename')
@@ -169,10 +184,13 @@ try:
   expect(a.locator('#queueRenameZip')).to_be_enabled()
   a.fill('#renamePrefix','changed-'); expect(a.locator('#queueRenameZip')).to_be_disabled()
   a.fill('#renamePrefix','ready-'); a.click('#previewRename')
+  a.get_by_role('button',name='Move two.txt up from position 2').click()
+  expect(a.locator('#queueRenameZip')).to_be_disabled()
+  a.click('#previewRename')
   with a.expect_download() as local_zip: a.click('#downloadRenameZip')
   with ZipFile(local_zip.value.path()) as z:
    assert z.testzip() is None
-   assert z.namelist()==['ready-one.txt','ready-two.txt']
+   assert z.namelist()==['ready-two.txt','ready-one.txt']
    assert z.read('ready-one.txt')==b'first' and z.read('ready-two.txt')==b'second'
   expect(a.locator('#queueCount')).to_contain_text('2 selected')
   # Opt in to the portable FileManifest-compatible checksum list.
@@ -181,7 +199,7 @@ try:
   import json
   with ZipFile(local_manifest_zip.value.path()) as z:
    assert z.testzip() is None
-   assert z.namelist()==['ready-one.txt','ready-two.txt','filemanifest.json']
+   assert z.namelist()==['ready-two.txt','ready-one.txt','filemanifest.json']
    manifest=json.loads(z.read('filemanifest.json'))
    assert manifest['version']==1 and manifest['algorithm']=='SHA-256'
    assert len(manifest['files'])==2
@@ -199,7 +217,7 @@ try:
   expect(packed).to_contain_text('SHA-256 verified',timeout=30000)
   with b.expect_download() as zipped: packed.get_by_role('button',name='Download',exact=True).click()
   with ZipFile(zipped.value.path()) as z:
-   assert z.testzip() is None and z.namelist()==['ready-one.txt','ready-two.txt','filemanifest.json']
+   assert z.testzip() is None and z.namelist()==['ready-two.txt','ready-one.txt','filemanifest.json']
    assert json.loads(z.read('filemanifest.json'))==manifest
    assert z.read('ready-one.txt')==b'first' and z.read('ready-two.txt')==b'second'
   import tempfile
@@ -295,6 +313,9 @@ try:
   c.evaluate("() => { navigator.mediaDevices.getDisplayMedia=async()=>{throw new DOMException('cancelled','NotAllowedError')}; screenUI(); }")
   c.click('#startScreen'); expect(c.locator('#notice')).to_contain_text('cancelled or denied'); expect(c.locator('#stopScreen')).to_be_hidden()
   e.set_viewport_size({'width':320,'height':640})
+  e.set_input_files('#files',[{'name':'long-'+('x'*120)+'.txt','mimeType':'text/plain','buffer':b'a'},{'name':'short.txt','mimeType':'text/plain','buffer':b'b'}])
+  e.get_by_role('button',name='Move short.txt up from position 2').click()
+  expect(e.locator('#queue .queued').first).to_contain_text('short.txt')
   assert e.evaluate("() => document.documentElement.scrollWidth<=window.innerWidth+1")
   browser.close()
   print('PASS: QR image, pairing, bidirectional text, byte-identical 1 MiB download, decline, leave, mobile layout.')
