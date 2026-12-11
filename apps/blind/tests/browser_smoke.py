@@ -164,7 +164,7 @@ def main():
             page.locator("#camera").click()
             expect(page.locator("#status")).to_contain_text("Permission denied")
             expect(page.locator("#speak")).to_be_disabled()
-            page.evaluate("navigator.mediaDevices.getUserMedia = originalGetUserMedia")
+            page.evaluate("() => { navigator.mediaDevices.getUserMedia = originalGetUserMedia; }")
             page.locator("#camera").click()
             expect(page.locator("#camera")).to_have_text("Stop camera", timeout=20000)
             expect(page.locator("#freeze")).to_be_enabled()
