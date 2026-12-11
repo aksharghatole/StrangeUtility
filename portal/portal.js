@@ -49,6 +49,13 @@ export async function renderPortal(doc = document, request = fetch) {
       description: card.querySelector('.app-description').textContent,
       href: card.querySelector('.launch-link').getAttribute('href')
     }));
+    // The built-in HTML is the reviewed launch destination list. A mixed-version
+    // deployment or registry-only edit must not silently redirect an app.
+    if (current.length !== links.length || links.some((app, index) =>
+      app.name !== current[index].name || app.href !== current[index].href)) {
+      throw new Error('Registry launch destinations differ from the built-in links');
+    }
+    message.hidden = true;
     if (JSON.stringify(current) === JSON.stringify(links)) return;
     const fragment = doc.createDocumentFragment();
     for (const app of links) {
@@ -76,7 +83,7 @@ export async function renderPortal(doc = document, request = fetch) {
     list.replaceChildren(fragment);
   } catch {
     message.hidden = false;
-    message.textContent = 'Using the built-in launch links. The live registry could not be loaded.';
+    message.textContent = 'Using the built-in launch links. The live registry is unavailable or does not match this page.';
   }
 }
 
