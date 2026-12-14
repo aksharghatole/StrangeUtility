@@ -19,15 +19,37 @@ test('registry contains only the three standalone apps in the approved order', (
     assert.equal(app.path, undefined);
   }
 });
-test('static HTML exactly matches registry and works without scripts or a registry request', () => {
+function assertLauncherLinks(html) {
   const links = [...html.matchAll(/<a class="launch-link" href="([^"]+)">([^<]+)<span[^>]*>[^<]*<\/span><\/a>\s*<p class="app-description">([^<]+)<\/p>/g)]
     .map(([, url, name, description]) => ({name, url, description}));
   assert.deepEqual(links, registry.map(({name, url, description}) => ({name, url, description})));
   assert.equal([...html.matchAll(/<a\s/g)].length, 3);
   assert.doesNotMatch(html, /<script\b|<iframe\b|href="apps\//i);
   assert.match(html, /aria-label="Apps"/);
+}
+
+test('static HTML exactly matches registry and works without scripts or a registry request', () => {
+  assertLauncherLinks(html);
   assert.ok(existsSync(join(root, 'packages/ui/portal.css')));
 });
+
+test('destination integrity rejects missing, duplicate, mismatched and inaccessible links', () => {
+  const card = html.match(/<article class="app-card">[\s\S]*?<\/article>/)[0];
+  const url = registry[0].url;
+  const mutations = [
+    ['missing', html.replace(card, '')],
+    ['duplicate', html.replace(card, card + card)],
+    ['wrong destination', html.replace(url, registry[1].url)],
+    ['insecure destination', html.replace(url, url.replace('https:', 'http:'))],
+    ['keyboard exclusion', html.replace('class="launch-link"', 'class="launch-link" tabindex="-1"')],
+  ];
+  for (const [name, candidate] of mutations) {
+    assert.notEqual(candidate, html, name);
+    assert.throws(() => assertLauncherLinks(candidate), {name: 'AssertionError'}, name);
+  }
+});
+
+
 test('main has no active duplicate app source or app build workflows', () => {
   assert.equal(existsSync('apps'), false);
   assert.deepEqual(readdirSync('.github/workflows').sort(), ['ci-pages.yml']);
