@@ -67,3 +67,11 @@ test('launcher supports touch targets, keyboard focus and reduced motion', () =>
   assert.match(css, /:focus-visible\s*\{[^}]*outline:/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.app-card:hover\s*\{\s*transform: none;/);
 });
+
+test('forced colors preserve link and focus affordances', () => {
+  const css = read('packages/ui/portal.css');
+  const forced = css.split('@media (forced-colors: active)')[1];
+  assert.ok(forced);
+  assert.match(forced, /\.launch-link\s*\{[^}]*color:\s*LinkText;[^}]*text-decoration:\s*underline;/);
+  assert.match(forced, /:focus-visible\s*\{[^}]*outline-color:\s*Highlight;/);
+});
