@@ -82,3 +82,12 @@ test('forced colors preserve link and focus affordances', () => {
   assert.match(css, /\.launch-link\s*\{[^}]*overflow-wrap:\s*anywhere/);
   assert.match(css, /\.app-description\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
+
+test('launcher declares language and hides decorative arrows from assistive technology', () => {
+  assert.match(html, /<html lang="en">/);
+  const arrows = [...html.matchAll(/<span class="arrow"[^>]*>/g)];
+  assert.equal(arrows.length, approved.length);
+  for (const [tag] of arrows) assert.match(tag, /aria-hidden="true"/);
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
+  assert.doesNotMatch(html, /user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:[,"])/i);
+});
