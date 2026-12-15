@@ -90,3 +90,11 @@ h1 {
   *, *::before, *::after { transition-duration: 0.01ms !important; }
   .app-card:hover { transform: none; }
 }
+
+/* Preserve recognizable links and focus in Windows high contrast mode. */
+@media (forced-colors: active) {
+  .launch-link { color: LinkText; text-decoration: underline; }
+  .arrow { color: LinkText; }
+  .app-card:focus-within { border-color: Highlight; }
+  :focus-visible { outline-color: Highlight; }
+}
