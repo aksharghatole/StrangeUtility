@@ -26,7 +26,7 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--ink);
-  font: 16px/1.5 system-ui, sans-serif;
+  font: 1rem/1.5 system-ui, sans-serif;
 }
 
 main {
@@ -70,7 +70,8 @@ h1 {
   min-height: 44px;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 12px;
+  overflow-wrap: anywhere;
   color: var(--ink);
   font-weight: 700;
   text-decoration: none;
@@ -80,9 +81,10 @@ h1 {
   margin: 5px 0 0;
   color: var(--muted);
   font-size: .92rem;
+  overflow-wrap: anywhere;
 }
 
-.arrow { color: var(--accent); font-size: 1.25rem; }
+.arrow { flex-shrink: 0; color: var(--accent); font-size: 1.25rem; }
 
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 
