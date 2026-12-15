@@ -49,6 +49,7 @@ h1 {
 }
 
 .app-card {
+  position: relative;
   min-width: 0;
   padding: 16px 18px;
   border: 1px solid var(--line);
@@ -76,6 +77,14 @@ h1 {
   color: var(--ink);
   font-weight: 700;
   text-decoration: none;
+}
+
+/* The entire card launches its single destination, including on touch screens. */
+.launch-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
 }
 
 .app-description {
