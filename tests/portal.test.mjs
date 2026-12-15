@@ -76,9 +76,10 @@ test('forced colors preserve link and focus affordances', () => {
   assert.match(forced, /:focus-visible\s*\{[^}]*outline-color:\s*Highlight;/);
 });
 
- test('launcher respects default font size and wraps enlarged labels', () => {
+test('launcher respects default font size and wraps enlarged labels', () => {
   const css = read('packages/ui/portal.css');
   assert.match(css, /body\s*\{[^}]*font:\s*1rem\//);
+  assert.match(css, /h1\s*\{[^}]*overflow-wrap:\s*anywhere/);
   assert.match(css, /\.launch-link\s*\{[^}]*overflow-wrap:\s*anywhere/);
   assert.match(css, /\.app-description\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
