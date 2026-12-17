@@ -20,9 +20,10 @@ test('registry contains only the three standalone apps in the approved order', (
   }
 });
 function assertLauncherLinks(html) {
-  const links = [...html.matchAll(/<a class="launch-link"(?: aria-describedby="([^"]+)")? href="([^"]+)">([^<]+)<span[^>]*>[^<]*<\/span><\/a>\s*<p class="app-description"(?: id="([^"]+)")?>([^<]+)<\/p>/g)]
+  const links = [...html.matchAll(/<a class="launch-link" aria-describedby="([^"]+)" href="([^"]+)">([^<]+)<span[^>]*>[^<]*<\/span><\/a>\s*<p class="app-description" id="([^"]+)">([^<]+)<\/p>/g)]
     .map(([, describedBy, url, name, id, description]) => {
       assert.equal(describedBy, id);
+      assert.ok(id);
       return {name, url, description};
     });
   assert.deepEqual(links, registry.map(({name, url, description}) => ({name, url, description})));
@@ -44,6 +45,7 @@ test('destination integrity rejects missing, duplicate, mismatched and inaccessi
     ['duplicate', html.replace(card, card + card)],
     ['wrong destination', html.replace(url, registry[1].url)],
     ['insecure destination', html.replace(url, url.replace('https:', 'http:'))],
+    ['missing description association', html.replace(/ aria-describedby="[^"]+"/, '').replace(/ id="paperwork-description"/, '')],
     ['keyboard exclusion', html.replace('class="launch-link"', 'class="launch-link" tabindex="-1"')],
   ];
   for (const [name, candidate] of mutations) {
@@ -97,9 +99,53 @@ test('launcher declares language and hides decorative arrows from assistive tech
 });
 
 test('current launcher associates each app with its description', () => {
-  if (process.env.PORTAL_ROOT) return; // Pinned legacy build predates these attributes.
   for (const app of registry) {
     assert.ok(html.includes('aria-describedby="' + app.id + '-description"'));
     assert.equal(html.split('id="' + app.id + '-description"').length, 2);
+  }
+});
+
+function assertLauncherPrivacy(page) {
+  const policy = page.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+  assert.ok(policy, 'enforce a Content Security Policy');
+  const directives = policy[1].split(';').map(d => d.trim().split(/\s+/));
+  assert.deepEqual(directives, [
+    ['default-src', "'none'"],
+    ['style-src', "'self'"],
+    ['base-uri', "'none'"],
+    ['form-action', "'none'"],
+  ]);
+  assert.match(page, /<meta name="referrer" content="no-referrer">/);
+  // Meta CSP takes effect only after parsing it; place it before any resource.
+  assert.ok(page.indexOf(policy[0]) < page.indexOf('<link rel="stylesheet"'));
+  const resources = [...page.matchAll(/<(?:link|script|iframe|img|object|embed|base|form|meta)\b[^>]*>/gi)];
+  const allowed = [
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    policy[0],
+    '<meta name="referrer" content="no-referrer">',
+    '<meta name="description" content="Launch a StrangeUtility app.">',
+    '<meta name="theme-color" content="#f4f2ed" media="(prefers-color-scheme: light)">',
+    '<meta name="theme-color" content="#151d19" media="(prefers-color-scheme: dark)">',
+    '<link rel="stylesheet" href="packages/ui/portal.css">'
+  ];
+  assert.deepEqual(resources.map(([tag]) => tag), allowed);
+}
+
+test('launcher makes no external resource requests and suppresses referrer disclosure', () => {
+  assertLauncherPrivacy(html);
+});
+
+test('privacy guard rejects external resources, prefetches, weakened policies and redirects', () => {
+  for (const candidate of [
+    html.replace("'none'", "'self' https:"),
+    html.replace('content="no-referrer"', 'content="origin"'),
+    html.replace('</head>', '<link rel="preconnect" href="https://example.com"></head>'),
+    html.replace('</head>', '<meta http-equiv="refresh" content="0;url=https://example.com"></head>'),
+    html.replace('</body>', '<img src="https://example.com/pixel"></body>'),
+    html.replace('</head>', '<base href="https://example.com/"></head>'),
+  ]) {
+    assert.notEqual(candidate, html);
+    assert.throws(() => assertLauncherPrivacy(candidate), { name: 'AssertionError' });
   }
 });
