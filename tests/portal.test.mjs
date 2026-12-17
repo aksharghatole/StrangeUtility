@@ -20,8 +20,11 @@ test('registry contains only the three standalone apps in the approved order', (
   }
 });
 function assertLauncherLinks(html) {
-  const links = [...html.matchAll(/<a class="launch-link" href="([^"]+)">([^<]+)<span[^>]*>[^<]*<\/span><\/a>\s*<p class="app-description">([^<]+)<\/p>/g)]
-    .map(([, url, name, description]) => ({name, url, description}));
+  const links = [...html.matchAll(/<a class="launch-link"(?: aria-describedby="([^"]+)")? href="([^"]+)">([^<]+)<span[^>]*>[^<]*<\/span><\/a>\s*<p class="app-description"(?: id="([^"]+)")?>([^<]+)<\/p>/g)]
+    .map(([, describedBy, url, name, id, description]) => {
+      assert.equal(describedBy, id);
+      return {name, url, description};
+    });
   assert.deepEqual(links, registry.map(({name, url, description}) => ({name, url, description})));
   assert.equal([...html.matchAll(/<a\s/g)].length, 3);
   assert.doesNotMatch(html, /<script\b|<iframe\b|href="apps\//i);
@@ -91,4 +94,12 @@ test('launcher declares language and hides decorative arrows from assistive tech
   for (const [tag] of arrows) assert.match(tag, /aria-hidden="true"/);
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   assert.doesNotMatch(html, /user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:[,"])/i);
+});
+
+test('current launcher associates each app with its description', () => {
+  if (process.env.PORTAL_ROOT) return; // Pinned legacy build predates these attributes.
+  for (const app of registry) {
+    assert.ok(html.includes('aria-describedby="' + app.id + '-description"'));
+    assert.equal(html.split('id="' + app.id + '-description"').length, 2);
+  }
 });
