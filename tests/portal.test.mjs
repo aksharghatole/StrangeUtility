@@ -149,3 +149,11 @@ test('privacy guard rejects external resources, prefetches, weakened policies an
     assert.throws(() => assertLauncherPrivacy(candidate), { name: 'AssertionError' });
   }
 });
+
+
+test('launcher links remain identifiable without color and card focus is visible', () => {
+  const css = read('packages/ui/portal.css');
+  assert.match(css, /\.launch-link\s*\{[^}]*text-decoration:\s*underline/);
+  assert.match(css, /\.app-card:focus-within\s*\{[^}]*outline:\s*2px solid/);
+  assert.match(css.split('@media (forced-colors: active)')[1], /\.app-card:focus-within\s*\{[^}]*outline-color:\s*Highlight/);
+});
