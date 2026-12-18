@@ -65,7 +65,11 @@ h1 {
   }
 }
 
-.app-card:focus-within { border-color: var(--accent); }
+.app-card:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 .launch-link {
   display: flex;
@@ -76,7 +80,8 @@ h1 {
   overflow-wrap: anywhere;
   color: var(--ink);
   font-weight: 700;
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: .18em;
 }
 
 /* The entire card launches its single destination, including on touch screens. */
@@ -107,6 +112,6 @@ h1 {
 @media (forced-colors: active) {
   .launch-link { color: LinkText; text-decoration: underline; }
   .arrow { color: LinkText; }
-  .app-card:focus-within { border-color: Highlight; }
+  .app-card:focus-within { border-color: Highlight; outline-color: Highlight; }
   :focus-visible { outline-color: Highlight; }
 }
